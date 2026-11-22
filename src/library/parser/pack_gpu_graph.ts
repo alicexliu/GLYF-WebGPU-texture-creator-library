@@ -14,7 +14,19 @@ import { nodeDefinitions, NodeType } from "../../definitions";
 import { Graph } from "../graph_types";
 import { toVec4CPU } from "../node_shader_builder";
 
+// TODO: keep this updated and matching gpu.insn.cs.wgsl as we add new nodes
+const supportedNodes = new Set([
+    NodeType.Output, NodeType.Color, NodeType.Constant, NodeType.Add,
+    NodeType.Invert, NodeType.Subtract, NodeType.Multiply,
+    NodeType.FbmNoise, NodeType.Blend,
+]);
+
 export function packGPUGraph(graph: Graph) {
+    for (const node of graph.nodes) {
+        if (!supportedNodes.has(node.typeId)) {
+            throw new Error(`GPU interpreter does not support ${nodeDefinitions[node.typeId]?.name ?? node.typeId} (node #${node.id})`);
+        }
+    }
     const nodeMap = new Map(graph.nodes.map((node, index) => [node.id, index]));
     if (nodeMap.size != graph.nodes.length) {
         throw new Error(`Invalid graph: nodes with duplicate id`);

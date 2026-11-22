@@ -41,6 +41,13 @@
         <div id="reservedPanel" aria-label="Node execution costs">
           <div class="cost-controls">
             <label>
+              Backend
+              <select id="backendMode">
+                <option value="specialized">CPU Graph evaluation</option>
+                <option value="interpreter">GPU Graph evaluation</option>
+              </select>
+            </label>
+            <label>
               Caching
               <select id="cacheMode">
                 <option value="static">Static intermediate caching</option>
@@ -49,7 +56,7 @@
             </label>
 
             <button id="profileCosts" type="button">
-              Measure costs for selected caching mode
+              Measure costs
             </button>
           </div>
 

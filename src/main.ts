@@ -17,11 +17,11 @@ import { setupResizableLayout } from './layout';
 
 const profileButton = document.getElementById("profileCosts") as HTMLButtonElement;
 const cacheMode = document.getElementById("cacheMode") as HTMLSelectElement;
+const backendMode = document.getElementById("backendMode") as HTMLSelectElement;
 const costRows = document.getElementById("costRows")!;
 const costSummary = document.getElementById("costSummary")!;
 const costStatus = document.getElementById("costStatus")!;
 
-const backend = { mode: "Specialized shaders"};
 let execution: GraphExecution | GPUGraphExecution;
 let graphUpdates: Promise<boolean> = Promise.resolve(true);
 
@@ -34,15 +34,14 @@ function applyCacheMode(): void {
 }
 
 async function profileCurrentGraph(): Promise<boolean> {
-    if (!(execution instanceof GraphExecution)) {
-        return false;
-    }
-
     try {
-        await execution.profileNodeCosts();
-
+        if (execution instanceof GraphExecution) {
+            await execution.profileNodeCosts();
+        }
+        await execution.profileGraphCost();
         costStatus.textContent =
-            "Profiling took " + execution.profileMs.toFixed(1) + " ms.";
+            (execution instanceof GraphExecution ? "CPU Graph evaluation: " : "GPU Graph evaluation: ") +
+            execution.graphTimeMs!.toFixed(4) + " ms.";
 
         return true;
     } catch (error) {
@@ -64,21 +63,22 @@ function queueCostProfile(): void {
 
 // Refreshes the table without rebuilding the editor or renderer
 function updateCostPanel(): void {
-    // GPU execution doesn't have caching implemented yet
-    if (!(execution instanceof GraphExecution)) {
-        costRows.replaceChildren();
-        return;
-    }
     if (!execution) {
         return;
     }
 
+    const interpreter = execution instanceof GPUGraphExecution;
+    cacheMode.disabled = interpreter;
     costSummary.textContent =
-        "Last update: " + execution.lastDispatchCount +
+        (interpreter ? "GPU Graph evaluation" : "CPU Graph evaluation") +
+        ": last evaluation: " + execution.lastDispatchCount +
         " GPU dispatches. Allocated images: " +
         (execution.allocatedImageBytes / 1048576).toFixed(2) + " MiB.";
 
     costRows.replaceChildren();
+    if (!(execution instanceof GraphExecution)) {
+        return;
+    }
 
     for (const row of execution.getNodeCosts()) {
         const tr = document.createElement("tr");
@@ -100,13 +100,16 @@ function updateCostPanel(): void {
     }
 }
 
-async function applyGraphUpdate(graph: Graph): Promise<boolean> {
+async function applyGraphUpdate(graph: Graph, mode: string): Promise<boolean> {
     try {
-        if (execution && execution.updateGraph(graph)) {
+        if (mode === "specialized" && execution instanceof GraphExecution && execution.updateGraph(graph)) {
+            costStatus.textContent = "";
             return true;
         }
 
-        const newExecution = await GraphExecution.create(device, graph);
+        const newExecution = await (mode === "interpreter"
+            ? GPUGraphExecution.create(device, graph)
+            : GraphExecution.create(device, graph));
         const old = execution;
         execution = newExecution;
         applyCacheMode();
@@ -114,16 +117,22 @@ async function applyGraphUpdate(graph: Graph): Promise<boolean> {
             setRenderer();
         }
         old?.destroy();
+        costStatus.textContent = "";
+        updateCostPanel();
         return true;
     } catch (e) {
         console.error("Error executing graph:", e);
+        backendMode.value = execution instanceof GPUGraphExecution ? "interpreter" : "specialized";
+        costStatus.textContent = (e instanceof Error ? e.message : String(e)) +
+            ". Keeping the previous preview.";
         return false;
     }
 }
 
 async function updateGraph(graph: Graph): Promise<boolean> {
     const snapshot = structuredClone(graph);
-    graphUpdates = graphUpdates.then(applyGraphUpdate.bind(null, snapshot));
+    const mode = backendMode.value;
+    graphUpdates = graphUpdates.then(() => applyGraphUpdate(snapshot, mode));
     return graphUpdates;
 }
 
@@ -184,6 +193,7 @@ setRenderer();
 
 profileButton.addEventListener("click", queueCostProfile);
 cacheMode.addEventListener("change", applyCacheMode);
+backendMode.addEventListener("change", () => { void updateGraph(Rete2Graph(editor)); });
 
 updateCostPanel();
 setInterval(updateCostPanel, 250);

@@ -1,12 +1,14 @@
 import { nodeDefinitions, NodeType } from "../../definitions";
 import { Graph, GraphValue, GraphNode, ExecutionPlan } from "../graph_types";
-import { buildNodeShader, packParams, toVec4CPU } from "../node_shader_builder";
+import { asFloat, buildNodeShader, packParams, toVec4CPU } from "../node_shader_builder";
 import { compileGraph, evaluateUniformNode, getAffectedNodes, getInputChannels, getInputs, getValues, nodeWGSL, selectStaticNodes, topoSort } from "./graph_parser";
 import { inputBinding, PARAMS_BINDING, OUTPUT_BINDING, timeBinding } from "../bindings";
-import { estimateNodeCost } from "./node_cost";
+import { estimateNodeCost, measureGraphCost } from "./node_cost";
 
 export class GraphExecution {
     readonly outputs = new Map<string, GPUTexture>();
+    readonly nodePreviews = new Map<number, GPUTexture>();
+    private readonly previewRecordIds = new Map<number, number>();
     private readonly pipelines = new Map<NodeType, GPUComputePipeline>();
     private readonly buffers: GPUBuffer[] = [];
     private readonly allocatedTextures: GPUTexture[] = [];
@@ -28,7 +30,7 @@ export class GraphExecution {
         upstreamNodeId: number;
         upstreamSocket: number;
     }> = [];
-    
+
     private readonly validResults = new Set<number>();
     private cachedNodes = new Set<number>();
     readonly lastScheduledNodes: number[] = [];
@@ -37,6 +39,7 @@ export class GraphExecution {
 
     isProfiling = false;
     profileMs = 0;
+    graphTimeMs: number | null = null;
     lastDispatchCount = 0;
 
     private constructor(
@@ -99,6 +102,8 @@ export class GraphExecution {
         this.allocatedTextures.length = 0;
         this.buffers.length = 0;
         this.outputs.clear();
+        this.nodePreviews.clear();
+        this.previewRecordIds.clear();
         this.pipelines.clear();
         this.nodeRecords.clear();
         this.uniformNodes.clear();
@@ -245,6 +250,7 @@ export class GraphExecution {
                     }
                     this.outputs.set(nDefn.parameters[i].name, texture);
                 }
+                this.nodePreviews.set(node.id, this.outputs.get("albedo")!);
                 continue;
             }
             const def = nodeDefinitions[node.typeId];
@@ -258,6 +264,16 @@ export class GraphExecution {
             if (isUniform) {
                 const val = evaluateUniformNode(node, this.uniformNodes, 0);
                 this.uniformNodes.set(node.id, val);
+                const previewRecordId = -(node.id + 3);
+                const previewTexture = await this.encodeNode(
+                    NodeType.Color,
+                    [this.getPreviewValue(node.id)],
+                    new Map<number, GPUTexture>(),
+                    encoder,
+                    previewRecordId
+                );
+                this.previewRecordIds.set(node.id, previewRecordId);
+                this.nodePreviews.set(node.id, previewTexture);
                 continue;
             }
             
@@ -273,7 +289,7 @@ export class GraphExecution {
                 node.id, // to store in nodeRecords!
                 getInputChannels(node, graph.nodes)
             );
-
+            
             for (const conn of node.connections) {
                 if (this.animatedUniformNodes.some(u => u.id === conn.upstreamNodeId)) {
                     this.animatedUniformBindings.push({
@@ -284,7 +300,7 @@ export class GraphExecution {
                     });
                 }
             }
-                
+
             if (!texture) {
                 throw new Error(`Error creating texture`);
             }
@@ -298,6 +314,7 @@ export class GraphExecution {
                     ? def.outputs.map(() => texture)
                     : [texture]
             );
+            this.nodePreviews.set(node.id, texture);
         }
 
         this.device.queue.submit([encoder.finish()]);
@@ -317,7 +334,8 @@ export class GraphExecution {
     updateTime(
         encoder: GPUCommandEncoder,
         time: number,
-    ) {
+    ): Set<number> {
+        const updatedPreviewIds = new Set<number>();
         this.lastDispatchCount = 0;
         if (time !== this.currentTime) {
             this.currentTime = time;
@@ -347,6 +365,13 @@ export class GraphExecution {
             if (this.uniformNodes.has(node.id)) {
                 this.uniformNodes.set(
                     node.id, evaluateUniformNode(node, this.uniformNodes, time)
+                );
+                this.encodePreparedNode(
+                    encoder,
+                    this.previewRecordIds.get(node.id)!,
+                    NodeType.Color,
+                    [this.getPreviewValue(node.id)],
+                    new Map()
                 );
             } else {
                 const inputs = getInputs(node, this.textures, this.uniformNodes);
@@ -382,7 +407,21 @@ export class GraphExecution {
 
             this.validResults.add(node.id);
             this.lastScheduledNodes.push(node.id);
+            updatedPreviewIds.add(node.id);
         }
+        return updatedPreviewIds;
+    }
+
+    private getPreviewValue(nodeId: number): GraphValue {
+        const node = this.plan.ordered.find(candidate => candidate.id === nodeId)!;
+        const values = this.uniformNodes.get(nodeId)!;
+        const value = nodeDefinitions[node.typeId].packedOutputType
+            ? values.map(asFloat)
+            : values[0];
+        if (value === undefined) {
+            throw new Error(`Missing preview output for node ${nodeId}`);
+        }
+        return value;
     }
 
     // helper to set cache set
@@ -474,6 +513,9 @@ export class GraphExecution {
         for (const node of this.plan.ordered) {
             let imageCount = new Set(
                 this.textures.get(node.id) ?? []).size;
+            if (this.previewRecordIds.has(node.id)) {
+                ++imageCount;
+            }
 
             if (node.typeId === NodeType.Output) {
                 const def = nodeDefinitions[NodeType.Output];
@@ -518,6 +560,20 @@ export class GraphExecution {
     // Rets allocated image bytes (includes defaults and output)
     get allocatedImageBytes(): number {
         return this.allocatedTextures.length * this.width * this.height * 8;
+    }
+
+    async profileGraphCost(): Promise<void> {
+        if (this.isProfiling) return;
+        this.isProfiling = true;
+        try {
+            this.graphTimeMs = await measureGraphCost(this.device, encoder => {
+                // Force every node (including the output) to be evaluated again
+                this.validResults.clear();
+                this.updateTime(encoder, this.currentTime);
+            });
+        } finally {
+            this.isProfiling = false;
+        }
     }
 
     // Measures costs for each node
@@ -577,7 +633,8 @@ export class GraphExecution {
                 this.device.queue.submit([commands]);
                 await this.device.queue.onSubmittedWorkDone();
 
-                const nodeId = id < 0 ? this.plan.graph.outputNodeId : id;
+                const previewNode = [...this.previewRecordIds].find(([, recordId]) => recordId === id);
+                const nodeId = previewNode?.[0] ?? (id < 0 ? this.plan.graph.outputNodeId : id);
                 const ms = (performance.now() - start) / 16;
 
                 this.warmCosts.set(

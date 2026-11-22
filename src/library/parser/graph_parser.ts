@@ -23,6 +23,9 @@ import sinCosWGSL from "../node_shaders/combine/sin_cos.cs.wgsl?raw";
 import dotProductWGSL from "../node_shaders/combine/dot_product.cs.wgsl?raw";
 import multiply3WGSL from "../node_shaders/combine/multiply3.cs.wgsl?raw";
 import gradientMapWGSL from "../node_shaders/combine/gradient_map.cs.wgsl?raw";
+import oneMinusWGSL from "../node_shaders/combine/one_minus.cs.wgsl?raw";
+import gradientWGSL from "../node_shaders/generate/gradient.cs.wgsl?raw";
+import clampWGSL from "../node_shaders/combine/clamp.cs.wgsl?raw";
 import { nodeDefinitions, NodeType } from "../../definitions";
 
 export const nodeWGSL = {
@@ -48,6 +51,9 @@ export const nodeWGSL = {
     [NodeType.DotProduct]: {name: "dot_product", source: dotProductWGSL},
     [NodeType.Multiply3]: {name: "multiply3", source: multiply3WGSL},
     [NodeType.GradientMap]: {name: "gradient_map", source: gradientMapWGSL},
+    [NodeType.OneMinus]: {name: "one_minus", source: oneMinusWGSL},
+    [NodeType.Gradient]: {name: "gradient", source: gradientWGSL},
+    [NodeType.Clamp]: {name: "clamp", source: clampWGSL},
 };
 
 // dfs node visit helper for tarjan's
@@ -242,7 +248,7 @@ export function compileGraph(graph: Graph): ExecutionPlan {
 }
 
 // Collects changed nodes and all downstream nodes that are consumers
-// of iots output
+// of its output
 export function getAffectedNodes(
     plan: ExecutionPlan,
     changedNodes: Iterable<number>

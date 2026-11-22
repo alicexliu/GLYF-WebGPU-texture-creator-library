@@ -4,6 +4,7 @@ import interpreterWGSL from "../node_shaders/gpu.insn.cs.wgsl?raw";
 import schedulerWGSL from "../node_shaders/gpu.schedule.cs.wgsl?raw";
 import { nodeWGSL } from "./graph_parser";
 import { packGPUGraph } from "./pack_gpu_graph";
+import { measureGraphCost } from "./node_cost";
 
 // renaming the fbm shader node name to avoid having to reimplement it in the gpu 
 // interpreter like the other nodes
@@ -15,6 +16,27 @@ export class GPUGraphExecution {
     readonly outputs = new Map<string, GPUTexture>();
     readonly textures: GPUTexture[] = [];
     private readonly buffers: GPUBuffer[] = [];
+    private encodeGraph!: (encoder: GPUCommandEncoder) => void;
+    isProfiling = false;
+    graphTimeMs: number | null = null;
+    lastDispatchCount = 0;
+
+    // Packed intermediates occupy the same 8B/texel
+    get allocatedImageBytes(): number {
+        return this.textures.length * this.width * this.height * 8 + this.intermediateBytes;
+    }
+
+    private intermediateBytes = 0;
+
+    async profileGraphCost(): Promise<void> {
+        if (this.isProfiling) return;
+        this.isProfiling = true;
+        try {
+            this.graphTimeMs = await measureGraphCost(this.device, this.encodeGraph);
+        } finally {
+            this.isProfiling = false;
+        }
+    }
 
     private constructor(
         private readonly device: GPUDevice,
@@ -128,7 +150,7 @@ export class GPUGraphExecution {
 
         const stateBuffer = this.createBuffer(
             packed.nodeCount * 4,
-            GPUBufferUsage.STORAGE
+            GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
         );
 
         const info = new Uint32Array([
@@ -145,7 +167,7 @@ export class GPUGraphExecution {
         );
 
         const intermediateBuffer = this.createBuffer(
-            packed.nodeCount * this.width * this.height * 8,
+             packed.nodeCount * this.width * this.height * 8,
             GPUBufferUsage.STORAGE
         );
 
@@ -258,36 +280,49 @@ export class GPUGraphExecution {
             ],
         });
 
-        const encoder = this.device.createCommandEncoder();
         const nodeGroups = Math.ceil(r.nodeCount / 64);
 
-        GPUGraphExecution.dispatch(p.seed, schedulerGroup, encoder, 1);
+        this.encodeGraph = (encoder: GPUCommandEncoder) => {
+            encoder.clearBuffer(r.stateBuffer);
+            GPUGraphExecution.dispatch(p.seed, schedulerGroup, encoder, 1);
 
-        for (let round = 0; round < r.nodeCount; round++) {
-            GPUGraphExecution.dispatch(p.propagate, schedulerGroup, encoder, nodeGroups);
-        }
+            for (let round = 0; round < r.nodeCount; round++) {
+                GPUGraphExecution.dispatch(p.propagate, schedulerGroup, encoder, nodeGroups);
+            }
 
-        for (let round = 0; round < r.nodeCount; round++) {
-            encoder.clearBuffer(r.queueBuffer, 8, 4);
+            for (let round = 0; round < r.nodeCount; round++) {
+                encoder.clearBuffer(r.queueBuffer, 8, 4);
 
-            GPUGraphExecution.dispatch(p.ready, schedulerGroup, encoder, nodeGroups);
+                GPUGraphExecution.dispatch(p.ready, schedulerGroup, encoder, nodeGroups);
 
-            const pass = encoder.beginComputePass();
-            pass.setPipeline(p.interpreter);
-            pass.setBindGroup(0, interpreterGroup);
-            pass.dispatchWorkgroupsIndirect(r.queueBuffer, 0);
-            pass.end();
+                const pass = encoder.beginComputePass();
+                pass.setPipeline(p.interpreter);
+                pass.setBindGroup(0, interpreterGroup);
+                pass.dispatchWorkgroupsIndirect(r.queueBuffer, 0);
+                pass.end();
+
+                GPUGraphExecution.dispatch(
+                    p.complete, schedulerGroup, encoder, nodeGroups
+                );
+            }
 
             GPUGraphExecution.dispatch(
-                p.complete, schedulerGroup, encoder, nodeGroups
+                p.outputs, outputGroup, encoder,
+                Math.ceil(this.width / 8), Math.ceil(this.height / 8)
             );
-        }
+        };
 
-        GPUGraphExecution.dispatch(
-            p.outputs, outputGroup, encoder,
-            Math.ceil(this.width / 8), Math.ceil(this.height / 8)
-        );
+        // we dispatch the following passes:
+        // 1. 1 Init output
+        // 2. N propagate reachability
+        // 3. N find ready nodes 
+        // 4. N evaluate ready nodes
+        // 5. N mark nodes complete
+        // 6. 1. Write final output
+        this.lastDispatchCount = 2 + 4 * r.nodeCount;
 
+        const encoder = this.device.createCommandEncoder();
+        this.encodeGraph(encoder);
         this.device.queue.submit([encoder.finish()]);
     }
 }
