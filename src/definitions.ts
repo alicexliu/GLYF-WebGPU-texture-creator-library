@@ -65,6 +65,7 @@ export enum NodeType {
     OneMinus = 26,
     Gradient = 27,
     Clamp = 25,
+    CellAutomata = 28
 }
 
 export interface NodeDefinition {
@@ -76,6 +77,7 @@ export interface NodeDefinition {
     useUTime?: boolean; // uses time that is from Uniform(precise), rather than from socket input(f16)
     evaluateUniform?: (args: GraphValue[], time: number) => GraphValue;
     evaluateUniformOutputs?: (args: GraphValue[], time: number) => GraphValue[];
+    simulation?: boolean; 
 }
 
 // NODE DEFINITIONS 
@@ -438,5 +440,18 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
             const f = asFloat(factor);
             return va.map((v, i) => v * (1.0 - f) + vb[i] * f);
         },
+    },
+
+    // example simulation node test
+    [NodeType.CellAutomata]: {
+        typeId: NodeType.CellAutomata,
+        name: "Cellular Automata",
+        parameters: [
+            { name: "seed", type: dataTypes.FLOAT32, socket: true, default: 0.0 },
+        ],
+        outputs: [
+            { name: "out", type: dataTypes.FLOAT32 }
+        ],
+        simulation: true,
     }
 };

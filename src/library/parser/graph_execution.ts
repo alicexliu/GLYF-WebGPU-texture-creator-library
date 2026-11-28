@@ -5,6 +5,23 @@ import { compileGraph, evaluateUniformNode, getAffectedNodes, getInputChannels, 
 import { inputBinding, PARAMS_BINDING, OUTPUT_BINDING, timeBinding } from "../bindings";
 import { estimateNodeCost, measureGraphCost } from "./node_cost";
 
+
+interface SimulationState {
+        init: GPUComputePipeline;
+        step: GPUComputePipeline;
+        initPipeline: GPUComputePipeline;
+        stepPipeline: GPUComputePipeline;
+        initBindGroup: GPUBindGroup;
+        stepBindGroup: GPUBindGroup;
+        paramBuffer: GPUBuffer;
+
+        outputTexture: GPUTexture;
+        states: [GPUTexture, GPUTexture];
+        current: 0 | 1;
+}
+
+
+
 export class GraphExecution {
     readonly outputs = new Map<string, GPUTexture>();
     readonly nodePreviews = new Map<number, GPUTexture>();
@@ -15,9 +32,15 @@ export class GraphExecution {
     private readonly default: GPUTexture;
     private readonly timeBuffer: GPUBuffer;
 
+    // regular nodes records
     private readonly nodeRecords = new Map<number,
                       {pipeline: GPUComputePipeline, bindGroup: GPUBindGroup, paramsBuffer: GPUBuffer}>();
 
+    // simulation nodes records
+    private readonly simNodesRecords = new Map<number, SimulationState>();
+    private readonly simPipelines = new Map<NodeType, {init: GPUComputePipeline, step: GPUComputePipeline}>();
+
+    
     private plan!: ExecutionPlan;
     private currentTime = 0;
     private readonly textures = new Map<number, GPUTexture[]>();
@@ -153,6 +176,8 @@ export class GraphExecution {
         return pipeline;
     }
 
+    
+
     // Upload params and binds textures for each node to GPU
     private async encodeNode(
         type: NodeType,
@@ -217,6 +242,23 @@ export class GraphExecution {
         return output;
     }
 
+    private async encodeSimNode() {
+        // pipelines, textures, bindings 
+        getSimPipeline(type); // init, step
+
+        // create textures : 2 + 1
+
+        // pack params
+        // send params as buffers
+        // bind groups 
+        // add to sim records 
+        // pipelines, bindgroup, paramsBuffer
+
+        // encode/initialize texture with initial state (compute pass with init?)
+
+
+    }
+
     // Execute each node in dependency order and collect the final output texture
     private async run(graph: Graph): Promise<void> {
         this.plan = compileGraph(graph); // // topo-sorts
@@ -255,6 +297,10 @@ export class GraphExecution {
             }
             const def = nodeDefinitions[node.typeId];
 
+
+            if (def.simulation) {
+                encodeSimNode(); // todo 
+            }
             // a node is uniform if:
             // 1. for its node type, canBeUniform === true
             // 2. every connected upstream node is in uniformNodes
@@ -315,7 +361,7 @@ export class GraphExecution {
                     : [texture]
             );
             this.nodePreviews.set(node.id, texture);
-        }
+        } // end of node loop
 
         this.device.queue.submit([encoder.finish()]);
         await this.device.queue.onSubmittedWorkDone();
