@@ -257,6 +257,9 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
         ["UV", [
             nodeMenuItem(NodeType.UVTransform),
         ]],
+        ["Simulation", [
+            nodeMenuItem(NodeType.CellAutomata),
+        ]],
     ];
 
     const contextMenu = new ContextMenuPlugin<Schemes>({

@@ -2,21 +2,19 @@ import { nodeDefinitions, NodeType } from "../../definitions";
 import { Graph, GraphValue, GraphNode, ExecutionPlan } from "../graph_types";
 import { asFloat, buildNodeShader, packParams, toVec4CPU } from "../node_shader_builder";
 import { compileGraph, evaluateUniformNode, getAffectedNodes, getInputChannels, getInputs, getValues, nodeWGSL, selectStaticNodes, topoSort } from "./graph_parser";
-import { inputBinding, PARAMS_BINDING, OUTPUT_BINDING, timeBinding } from "../bindings";
+import { inputBinding, PARAMS_BINDING, OUTPUT_BINDING, timeBinding, stateBinding } from "../bindings";
 import { estimateNodeCost, measureGraphCost } from "./node_cost";
 
 
 interface SimulationState {
-        init: GPUComputePipeline;
-        step: GPUComputePipeline;
         initPipeline: GPUComputePipeline;
         stepPipeline: GPUComputePipeline;
         initBindGroup: GPUBindGroup;
-        stepBindGroup: GPUBindGroup;
+        stepBindGroups: [GPUBindGroup, GPUBindGroup];
         paramBuffer: GPUBuffer;
 
-        outputTexture: GPUTexture;
-        states: [GPUTexture, GPUTexture];
+        outputTex: GPUTexture;
+        statesTex: [GPUTexture, GPUTexture];
         current: 0 | 1;
 }
 
@@ -138,12 +136,13 @@ export class GraphExecution {
     }
 
     // Creates a new output texture on GPU
-    private createTexture(width: number, height: number): GPUTexture {
+    private createTexture(width: number, height: number, 
+        moreUsuage: GPUTextureUsageFlags = 0): GPUTexture {
         const texture = this.device.createTexture({
             size: [width, height],
             format: "rgba16float",
             usage: GPUTextureUsage.STORAGE_BINDING | 
-                GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC
+                GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | moreUsuage
         });
 
         this.allocatedTextures.push(texture);
@@ -176,7 +175,51 @@ export class GraphExecution {
         return pipeline;
     }
 
+    private async getSimPipeline(type: NodeType): Promise<{init: GPUComputePipeline, step: GPUComputePipeline}> {
+        if (type == NodeType.Output) {
+            throw new Error("Output node does not have an associated compute shader");
+        }
+        let pipelines = this.simPipelines.get(type);
+        if (pipelines) {
+            return pipelines;
+        }
+
+        // make one if it doesnt exist yet
+        const def = nodeDefinitions[type];
+        const source = nodeWGSL[type].source;
+
+         // init
+        const initShaderCode = buildNodeShader(def, source, "init"); //todo
+        const initShaderModule = this.device.createShaderModule({
+            code: initShaderCode
+        });
+
+        const initPipelinePromise = this.device.createComputePipelineAsync({
+            layout: "auto",
+            compute: {
+                module: initShaderModule
+            }
+        });
+        // step
+        const stepShaderCode = buildNodeShader(def, source, "step"); //todo
+        const stepShaderModule = this.device.createShaderModule({
+            code: stepShaderCode
+        });
+        const stepPipelinePromise = this.device.createComputePipelineAsync({
+            layout: "auto",
+            compute: {
+                module: stepShaderModule
+            }
+        });
+
+        const initPipeline = await initPipelinePromise;
+        const stepPipeline = await stepPipelinePromise;
     
+        pipelines = { init: initPipeline, step: stepPipeline}; 
+
+        this.simPipelines.set(type, pipelines);
+        return pipelines;
+    }
 
     // Upload params and binds textures for each node to GPU
     private async encodeNode(
@@ -242,21 +285,93 @@ export class GraphExecution {
         return output;
     }
 
-    private async encodeSimNode() {
-        // pipelines, textures, bindings 
-        getSimPipeline(type); // init, step
+    private async encodeSimNode(
+        type: NodeType,
+        values: (GraphValue | undefined)[],
+        inputs: Map<number, GPUTexture>,
+        encoder: GPUCommandEncoder,
+        nodeID?: number, 
+        inputChannels: number[] = []
+    
+    ) {
+        const def = nodeDefinitions[type];
+
+        // get pipelines 
+        const {init : initPipeline, step : stepPipeline} = await this.getSimPipeline(type); // init, step
 
         // create textures : 2 + 1
+        const statesTex: [GPUTexture, GPUTexture] = [
+        this.createTexture(this.width, this.height),
+        this.createTexture(this.width, this.height),
+        ];
+        const outputTex = this.createTexture(this.width, this.height, GPUTextureUsage.COPY_DST);
 
         // pack params
         // send params as buffers
-        // bind groups 
+        const connected = []
+        for (let i = 0; i < def.parameters.length; ++i) {
+            connected.push(inputs.has(i));
+        }
+    
+        // params 
+        const data = packParams(def, values, connected, inputChannels);
+        const paramBuffer = this.device.createBuffer({
+            size: data.byteLength,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+        });
+        this.buffers.push(paramBuffer);
+        this.device.queue.writeBuffer(paramBuffer, 0, data);
+
+        // bind group entry
+        const entries = (target: GPUTexture, previous?: GPUTexture): GPUBindGroupEntry[] => {
+            // params, output
+            const result: GPUBindGroupEntry[] = [
+            { binding: PARAMS_BINDING, resource: { buffer: paramBuffer } },
+            { binding: OUTPUT_BINDING, resource: target.createView() }];
+            // // input tex(2,3...)
+            for (let i = 0; i < def.parameters.length; ++i) {
+                if (def.parameters[i].socket) {
+                    const input = inputs.get(i) ?? this.default;
+                    result.push({binding: inputBinding(i), resource: input.createView()});
+                }
+            }
+            // time 
+            if (def.useUTime) {
+                result.push({binding: timeBinding(def), resource: {buffer: this.timeBuffer}});
+            }
+            // prev state tex 
+            if (previous) {
+                result.push({ binding: stateBinding(def), resource: previous.createView() }); // todo 
+            }
+         return result;
+        };
+
+        const initBindGroup = this.device.createBindGroup({
+            layout: initPipeline.getBindGroupLayout(0),
+            entries: entries(statesTex[0])
+        });
+
+        // a-> b, b->a
+        const stepBindGroups: [GPUBindGroup, GPUBindGroup] = [
+            this.device.createBindGroup({ layout: stepPipeline.getBindGroupLayout(0), entries: entries(statesTex[1], statesTex[0]) }), // 0: 0 -> 1
+            this.device.createBindGroup({ layout: stepPipeline.getBindGroupLayout(0), entries: entries(statesTex[0], statesTex[1]) }), // 1: 1 -> 0
+        ];
+
         // add to sim records 
-        // pipelines, bindgroup, paramsBuffer
+        if (nodeID !== undefined) {
+            this.simNodesRecords.set(nodeID, {initPipeline, stepPipeline, initBindGroup, stepBindGroups, paramBuffer, outputTex, statesTex, current: 0});
+        }
 
         // encode/initialize texture with initial state (compute pass with init?)
-
-
+        const pass = encoder.beginComputePass();
+        pass.setPipeline(initPipeline);
+        pass.setBindGroup(0, initBindGroup);
+        pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+        pass.end();
+        // feedback tex -> output tex
+        encoder.copyTextureToTexture({ texture: statesTex[0] }, { texture: outputTex }, [this.width, this.height]);
+        
+        return outputTex;
     }
 
     // Execute each node in dependency order and collect the final output texture
@@ -298,9 +413,7 @@ export class GraphExecution {
             const def = nodeDefinitions[node.typeId];
 
 
-            if (def.simulation) {
-                encodeSimNode(); // todo 
-            }
+            
             // a node is uniform if:
             // 1. for its node type, canBeUniform === true
             // 2. every connected upstream node is in uniformNodes
@@ -323,10 +436,27 @@ export class GraphExecution {
                 continue;
             }
             
-            // GPU texture nodes
+            
             const inputs = getInputs(node, textures, this.uniformNodes);
             const values = getValues(node, inputs, this.uniformNodes);
 
+            // simulation texture nodes 
+            if (def.simulation) {
+                
+                const texture = await this.encodeSimNode(
+                    node.typeId,
+                    values,
+                    inputs,
+                    encoder,
+                    node.id,
+                    getInputChannels(node, graph.nodes)
+                );
+                textures.set(node.id, [texture]);
+                this.nodePreviews.set(node.id, texture);
+                continue;
+            }
+
+            // GPU texture nodes
             const texture = await this.encodeNode(
                 node.typeId,
                 values,
@@ -408,6 +538,7 @@ export class GraphExecution {
         this.lastScheduledNodes.length = 0;
 
         for (const node of scheduled) {
+            // Uniform / cpu 
             if (this.uniformNodes.has(node.id)) {
                 this.uniformNodes.set(
                     node.id, evaluateUniformNode(node, this.uniformNodes, time)
@@ -419,9 +550,41 @@ export class GraphExecution {
                     [this.getPreviewValue(node.id)],
                     new Map()
                 );
-            } else {
-                const inputs = getInputs(node, this.textures, this.uniformNodes);
-                const values = getValues(node, inputs, this.uniformNodes);
+                continue;
+
+            } 
+
+            
+            const inputs = getInputs(node, this.textures, this.uniformNodes);
+            const values = getValues(node, inputs, this.uniformNodes);
+            const sim = this.simNodesRecords.get(node.id);
+            // SIM
+            if (sim) {
+                // params 
+                const def = nodeDefinitions[node.typeId];
+                const connected: boolean[] = [];
+                for (let i = 0; i < def.parameters.length; ++i) {
+                    connected.push(inputs.has(i));
+                }
+                this.device.queue.writeBuffer(
+                    sim.paramBuffer, 0,
+                    packParams(def, values, connected, getInputChannels(node, this.plan.graph.nodes))
+                );
+                // dispatch, ping pong 
+                const pass = encoder.beginComputePass();
+                pass.setPipeline(sim.stepPipeline);
+                pass.setBindGroup(0, sim.stepBindGroups[sim.current]);
+                pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+                pass.end();
+                // ping pong 
+                const next = sim.current === 0 ? 1 : 0;
+                sim.current = next; 
+                // copy from next == output tex x
+                encoder.copyTextureToTexture({ texture: sim.statesTex[next] }, { texture: sim.outputTex }, [this.width, this.height]);
+            } 
+            // GPU 
+            else {
+                
 
                 if (node.typeId === NodeType.Output) {
                     const def = nodeDefinitions[NodeType.Output];

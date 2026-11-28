@@ -26,7 +26,7 @@ import gradientMapWGSL from "../node_shaders/combine/gradient_map.cs.wgsl?raw";
 import oneMinusWGSL from "../node_shaders/combine/one_minus.cs.wgsl?raw";
 import gradientWGSL from "../node_shaders/generate/gradient.cs.wgsl?raw";
 import clampWGSL from "../node_shaders/combine/clamp.cs.wgsl?raw";
-import cellAutomataWGSL from "../node_shaders/simulation/cell_automata.cs.wgsl?raw";
+import cellAutomataWGSL from "../node_shaders/simulation/cellautomata.cs.wgsl?raw";
 import { nodeDefinitions, NodeType } from "../../definitions";
 
 export const nodeWGSL = {
@@ -232,7 +232,7 @@ export function compileGraph(graph: Graph): ExecutionPlan {
             throw new Error("Invalid node type");
         }
 
-        let isAnimated = Boolean(def.useUTime);
+        let isAnimated = Boolean(def.useUTime || def.simulation);
 
         for (const c of node.connections) {
             plan.consumers.get(c.upstreamNodeId)!.add(node.id);
