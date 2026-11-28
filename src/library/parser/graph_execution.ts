@@ -133,6 +133,8 @@ export class GraphExecution {
         this.cachedNodes.clear();
         this.lastScheduledNodes.length = 0;
         this.warmCosts.clear();
+        this.simNodesRecords.clear();
+        this.simPipelines.clear();
     }
 
     // Creates a new output texture on GPU
