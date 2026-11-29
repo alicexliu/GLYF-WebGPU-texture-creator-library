@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --open",
-    "build": "vite build && cp -r scenes/ dist/"
+    "build": "vite build && cp -r scenes/ dist/",
+    "build:library": "vite build --config vite.library.config.ts && tsc -p tsconfig.library.json && cp dist/library/types/library/index.d.ts dist/library/glyf.d.ts"
   },
   "devDependencies": {
     "@types/dat.gui": "^0.7.13",

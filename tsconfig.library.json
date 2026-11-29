@@ -1,0 +1,13 @@
+{
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "noEmit": false,
+        "declaration": true,
+        "emitDeclarationOnly": true,
+        "outDir": "dist/library/types",
+        "rootDir": "src",
+        "noUnusedLocals": false,
+        "noUnusedParameters": false
+    },
+    "include": ["src/library/index.ts"]
+}
