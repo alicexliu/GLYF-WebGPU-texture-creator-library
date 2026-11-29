@@ -92,10 +92,6 @@ export class GraphExecution {
         this.device.queue.writeBuffer(this.timeBuffer, 0, new Float32Array([seconds]));
     }
 
-    get isAnimated(): boolean {
-        return this.plan.timeDependentNodes.size > 0;
-    }
-
     destroy(): void {
         for (const texture of this.allocatedTextures) {
             texture.destroy();
