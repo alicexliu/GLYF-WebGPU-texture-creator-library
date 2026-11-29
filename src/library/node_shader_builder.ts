@@ -78,13 +78,25 @@ export function buildNodeShader(def: NodeDefinition, nodeWGSL: string,
 
     let funcArg = 'node';
     // simulation case 
-    if (mode === "init") {funcArg = 'init';}
-    if (mode === "step") {
-        funcArg = 'step';
+    if (mode === "init" || mode === "step") {
+        // to sample neighbor pixels 
+        bindings.push(`var<private> currentPixel: vec2i;`);
+        bindings.push(`fn sampleNeighbor(offset: vec2i) -> vec4f {
+            let size = vec2i(textureDimensions(prevState));
+            let p = ((currentPixel + offset) % size + size) % size; // wrap around
+            return textureLoad(prevState, p, 0);
+        }`);
+        reads.unshift(`currentPixel = pixel;`);
         bindings.push(`@group(0) @binding(${stateBinding(def)}) var prevState: texture_2d<f32>;`);
-        reads.push(`let state = textureLoad(prevState, pixel, 0);`);
-        args.push(`state`);
+
+        if (mode === "init")  {funcArg = 'init';}
+        if (mode === "step")  {
+            funcArg = 'step';
+            reads.push(`let state = textureLoad(prevState, pixel, 0);`);
+            args.push(`state`);
+        }
     }
+
     const store = mode === "node" ? toVec4[outType]("result") : "result";
 
     const wgslText = 
