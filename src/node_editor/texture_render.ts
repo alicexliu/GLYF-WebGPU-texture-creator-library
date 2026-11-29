@@ -7,6 +7,8 @@
     import { GPUGraphExecution } from '../library/parser/gpu_graph_execution';
     import { buildNodeShader, packParams } from '../library/node_shader_builder';
     import { nodeDefinitions, NodeType } from '../definitions';
+    import { refreshNodePreviews } from './node_preview';
+
     // temp
     import colorWGSL from '../library/node_shaders/generate/color.cs.wgsl?raw';
 
@@ -297,8 +299,9 @@
 
             // compute animated textures 
             const elapsedTime = (performance.now() - this.startTime) / 1000
+            let updatedPreviewIds: Set<number> | undefined;
             if (this.execution instanceof GraphExecution) {
-                this.execution.updateTime(encoder, elapsedTime);
+                updatedPreviewIds = this.execution.updateTime(encoder, elapsedTime);
             }
         
             // render pass
@@ -318,7 +321,11 @@
             renderPass.draw(3);
 
             renderPass.end();
-
+            
             renderer.device.queue.submit([encoder.finish()]);
+
+            if (updatedPreviewIds) {
+                refreshNodePreviews(updatedPreviewIds);
+            }
         }
     }
