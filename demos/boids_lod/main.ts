@@ -18,7 +18,7 @@ const resolutions = document.querySelector("#resolutions")!;
 
 const boidCount = 192;
 const mb = 1024 * 1024;
-const animationSize = 256;
+const animationSize = 64;
 const animationRate = 12;
 const animationFrames = 72;
 const assets = [
@@ -28,7 +28,7 @@ const assets = [
 ];
 const lodLevels = [
     { width: animationSize, height: animationSize, maxDistance: 17 },
-    { width: 128, height: 128, maxDistance: 30 },
+    { width: 32, height: 32, maxDistance: 30 },
     { width: 16, height: 16 },
 ];
 const cameraStops = [
