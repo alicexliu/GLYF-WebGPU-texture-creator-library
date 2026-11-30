@@ -1,7 +1,7 @@
 import Stats from 'stats.js';
 import { GUI } from 'dat.gui';
 
-import { initWebGPU, Renderer, device } from './node_editor/renderer';
+import { initWebGPU, Renderer, canvasFormat, device } from './node_editor/renderer';
 import { TextureRenderer } from './node_editor/texture_render';
 
 import { setupLoaders, Scene } from './stage/scene';
@@ -14,6 +14,7 @@ import { Graph } from './library/graph_types';
 import { GraphExecution } from './library/parser/graph_execution';
 import { GPUGraphExecution } from './library/parser/gpu_graph_execution';
 import { setupResizableLayout } from './layout';
+import { setNodePreviewTextures } from './node_editor/node_preview';
 
 
 const profileButton = document.getElementById("profileCosts") as HTMLButtonElement;
@@ -104,6 +105,7 @@ function updateCostPanel(): void {
 async function applyGraphUpdate(graph: Graph, mode: string): Promise<boolean> {
     try {
         if (mode === "specialized" && execution instanceof GraphExecution && execution.updateGraph(graph)) {
+            setNodePreviewTextures(device, canvasFormat, execution.nodePreviews);
             costStatus.textContent = "";
             return true;
         }
@@ -113,6 +115,11 @@ async function applyGraphUpdate(graph: Graph, mode: string): Promise<boolean> {
             : GraphExecution.create(device, graph));
         const old = execution;
         execution = newExecution;
+        setNodePreviewTextures(
+            device,
+            canvasFormat,
+            execution instanceof GraphExecution ? execution.nodePreviews : new Map()
+        );
         applyCacheMode();
         if (renderer) {
             setRenderer();

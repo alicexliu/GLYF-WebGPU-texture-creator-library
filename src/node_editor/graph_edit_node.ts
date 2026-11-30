@@ -71,7 +71,6 @@ export class SimControl extends ClassicPreset.Control {
     paused = false;
     constructor(readonly nodeId: number) { super(); }
 }
-}
 
 export function getControlLabel(control: ClassicPreset.Control) {
     return controlLabels.get(control);

@@ -556,6 +556,9 @@ export class GraphExecution {
                     [this.getPreviewValue(node.id)],
                     new Map()
                 );
+                this.validResults.add(node.id);
+                this.lastScheduledNodes.push(node.id);
+                updatedPreviewIds.add(node.id);
                 continue;
 
             } 

@@ -126,9 +126,17 @@ export function registerNodePreview(nodeId: number, canvas: HTMLCanvasElement): 
     };
 }
 
-export function NodePreview({ nodeId }: { nodeId: number }) {
+export function NodePreview({
+    nodeId,
+    showToggle = true,
+}: {
+    nodeId: number;
+    showToggle?: boolean;
+}) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const [expanded, setExpanded] = useState(() => !collapsedPreviewNodes.has(nodeId));
+    const [expanded, setExpanded] = useState(
+        () => !showToggle || !collapsedPreviewNodes.has(nodeId)
+    );
 
     useEffect(() => {
         const canvas = canvasRef.current;
@@ -150,7 +158,7 @@ export function NodePreview({ nodeId }: { nodeId: number }) {
             height: previewSize,
             "aria-label": `Texture preview for node ${nodeId}`,
         }),
-        createElement(
+        showToggle && createElement(
             "button",
             {
                 type: "button",
