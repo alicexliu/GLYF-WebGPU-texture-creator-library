@@ -12,6 +12,7 @@ type PendingGeneration = {
 
 // TODO: keep track of bytes for memory limit
 // TODO: make GraphExecution.pipelines static across instances
+// TODO: allow different times per material (rn all same time through manager)
 export class GlyfMaterial {
     private readonly device: GPUDevice;
     private readonly graph: Graph;
