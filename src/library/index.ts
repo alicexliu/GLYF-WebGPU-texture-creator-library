@@ -6,7 +6,6 @@ export { serializeGlyf } from "./converter/glyf_converter";
 export type { Graph, GraphNode, GraphConnection, GraphValue } from "./graph_types";
 export {
     DEFAULT_LOD_LEVELS,
-    GlyfOutput,
     type GlyfLOD,
     type GlyfLoadOptions,
 } from "./api/types";
