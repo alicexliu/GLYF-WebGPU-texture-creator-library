@@ -1,60 +1,167 @@
 import type { Graph } from '../graph_types';
+import { parseGlyf } from '../parser/glyf_parser';
 import { GlyfMaterial } from './glyf_material';
-import { DEFAULT_LOD_LEVELS, GlyfLOD } from "./types";
-
+import { DEFAULT_LOD_LEVELS, GlyfLOD, GlyfLoadOptions } from "./types";
 
 export class GlyfManager {
     private readonly device: GPUDevice;
 
     // all materials managed by this manager
-    private materials: Set<GlyfMaterial>;
+    private materials: Set<GlyfMaterial> = new Set<GlyfMaterial>();
 
-    // TODO: consider moving objects
     // maps materials to their object positions
-    private consumers: Map<GlyfMaterial, Set<[number, number, number]>>;
+    private consumers: Map<GlyfMaterial, Set<[number, number, number]>> = new Map<GlyfMaterial, Set<[number, number, number]>>();
 
-    private readonly lodLevels: readonly GlyfLOD[];
+    readonly lodLevels: readonly GlyfLOD[];
     private memoryLimit: number;
+    private timeSeconds: number = 0;
 
-    constructor(device: GPUDevice, lodLevels?: GlyfLOD[], memoryLimit?: number ) {
+    constructor(device: GPUDevice, lodLevels?: readonly GlyfLOD[], memoryLimit?: number) {
         this.device = device;
         this.lodLevels = lodLevels ?? DEFAULT_LOD_LEVELS;
         this.memoryLimit = memoryLimit ?? Infinity;
     }
 
-    // parses input and creates GlyfMaterial
-    function load(input: (string | File | Graph)) {
+    async load(input: (string | File | Graph), options?: GlyfLoadOptions) {
+        const lodLevels = options?.lodLevels ?? this.lodLevels;
+        const initialLod = options?.initialLod ?? 0;
+        
+        let graph: Graph;
+        if (typeof input === "string") {
+            // url
+            const response = await fetch(input);
+            if (!response.ok) {
+                throw new Error(`Error loading GLYF: ${response.status}`);
+            }
+            graph = parseGlyf(await response.arrayBuffer());
+        } else if (input instanceof File) {
+            graph = parseGlyf(await input.arrayBuffer());
+        } else {
+            graph = input;
+        }
 
+        const material = new GlyfMaterial(this.device, graph, lodLevels);
+        await material.setLod(initialLod);
+        this.materials.add(material);
+
+        return material;
     }
 
-    // track which scene objects use a texture
-    function register() {
+    // track locations of objects that use a specific texture
+    register(material: GlyfMaterial, position: [number, number, number]) {
+        let set = this.consumers.get(material);
 
+        if (!set) {
+            set = new Set();
+            this.consumers.set(material, set);
+        }
+        set.add(position);
+
+        // allows users to remove positions easily
+        return () => {
+            set.delete(position);
+        };
     }
 
-    function unregister() {
-
+    // sets all LODs to same level
+    async setAllLods(level: number) {
+        await Promise.all(
+            Array.from(this.materials, (material) => material.setLod(level))
+        );
     }
 
-    // sets the LOD of a texture
-    function setLod() {
+    // update LODs dynamically based on distance
+    async updateLods(cameraPos: [number, number, number]) {
+        const tasks: Promise<void>[] = [];
 
+        for (const material of this.materials) {
+            if (material.destroyed || material.simulated) {
+                continue;
+            }
+
+            const positions = this.consumers.get(material);
+            if (!positions || positions.size === 0) {
+                continue;
+            }
+
+            // iterate through positions to find closest to cam
+            let minDistance = Infinity;
+            for (const position of positions) {
+                minDistance = Math.min(minDistance, Math.hypot(
+                    position[0] - cameraPos[0], 
+                    position[1] - cameraPos[1],
+                    position[2] - cameraPos[2],
+                ));
+            }
+
+            // calculate level
+            const levels = material.lodLevels;
+            let level = levels.length - 1;
+            for (let i = 0; i < level; ++i) {
+                if (minDistance <= (levels[i].maxDistance ?? Infinity)) {
+                    level = i;
+                    break;
+                }
+            }
+
+            tasks.push(material.setLod(level));
+        }
+
+        // update all LODs
+        await Promise.all(tasks);
     }
 
     // updates all GylfMaterials
-    function update(cameraPos?, encoder?) {
-        // TODO: update time for animated and lod depending on min distance
+    update(
+        timeSeconds: number, 
+        cameraPos?: [number, number, number],
+        encoder?: GPUCommandEncoder
+    ) {
+        this.timeSeconds = timeSeconds;
+
+        if (cameraPos) {
+            void this.updateLods(cameraPos).catch((err) =>
+                console.error("GlyfManager LOD update error:", err)
+            );
+        }
+
+        const hasAnimated = Array.from(this.materials).some((m) => m.animated && !m.destroyed);
+        if (!hasAnimated) {
+            return;
+        }
+
+        const ownEncoder = !encoder;
+        const activeEncoder = encoder ?? this.device.createCommandEncoder();
+
+        for (const material of this.materials) {
+            if (!material.destroyed) {
+                material.updateTime(activeEncoder, this.timeSeconds);
+            }
+        }
+
+        if (ownEncoder) {
+            this.device.queue.submit([activeEncoder.finish()]);
+        }
     }
 
-    function getStats() {
-        
+    // returns memory limit allowed for textures and number of materials (for now)
+    getStats() {
+        return {
+            materialSize: this.materials.size,
+            memoryLimit: this.memoryLimit
+        };
     }
 
-    function setMemoryLimit() {
-
+    // allows updates to max memory allocated
+    setMemoryLimit(memoryLimit: number) {
+        this.memoryLimit = memoryLimit;
     }
 
-    function destroy() {
-
+    destroy() {
+        for (const material of this.materials) {
+            material.destroy();
+        }
+        this.materials.clear();
+        this.consumers.clear();
     }
 }
