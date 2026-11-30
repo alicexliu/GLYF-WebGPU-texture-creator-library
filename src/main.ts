@@ -14,10 +14,14 @@ import { GraphExecution } from './library/parser/graph_execution';
 import { GPUGraphExecution } from './library/parser/gpu_graph_execution';
 import { setupResizableLayout } from './layout';
 import { setNodePreviewTextures } from './node_editor/node_preview';
+import { applyMaxCacheSize } from './library/parser/node_cost';
 
 
 const profileButton = document.getElementById("profileCosts") as HTMLButtonElement;
 const cacheMode = document.getElementById("cacheMode") as HTMLSelectElement;
+const cacheMaxSize = document.getElementById("cacheMaxSize") as HTMLInputElement;
+const cacheMaxSizeValue = document.getElementById("cacheMaxSizeValue") as HTMLOutputElement;
+
 const backendMode = document.getElementById("backendMode") as HTMLSelectElement;
 const costRows = document.getElementById("costRows")!;
 const costSummary = document.getElementById("costSummary")!;
@@ -28,9 +32,16 @@ let graphUpdates: Promise<boolean> = Promise.resolve(true);
 
 function applyCacheMode(): void {
     if (execution instanceof GraphExecution) {
-        execution.setCachedNodes(
-            cacheMode.value === "static" ? undefined : new Set()
-        );
+        cacheMaxSize.disabled = cacheMode.value != "adaptive";
+        cacheMaxSizeValue.value = `${cacheMaxSize.value} MB`;
+
+        if (cacheMode.value == "adaptive") {
+            applyMaxCacheSize([execution], cacheMaxSize.valueAsNumber * 1024 * 1024);
+        } else {
+            execution.setCachedNodes(
+                cacheMode.value === "static" ? undefined : new Set()
+            );
+        }
     }
 }
 
@@ -38,6 +49,7 @@ async function profileCurrentGraph(): Promise<boolean> {
     try {
         if (execution instanceof GraphExecution) {
             await execution.profileNodeCosts();
+            applyCacheMode();
         }
         await execution.profileGraphCost();
         costStatus.textContent =
@@ -104,6 +116,8 @@ function updateCostPanel(): void {
 async function applyGraphUpdate(graph: Graph, mode: string): Promise<boolean> {
     try {
         if (mode === "specialized" && execution instanceof GraphExecution && execution.updateGraph(graph)) {
+            await execution.profileCacheCosts();
+            applyCacheMode();
             costStatus.textContent = "";
             return true;
         }
@@ -201,6 +215,7 @@ setRenderer();
 
 profileButton.addEventListener("click", queueCostProfile);
 cacheMode.addEventListener("change", applyCacheMode);
+cacheMaxSize.addEventListener("input", applyCacheMode);
 backendMode.addEventListener("change", () => { void updateGraph(Rete2Graph(editor)); });
 
 updateCostPanel();

@@ -3,7 +3,7 @@ import { Graph, GraphValue, GraphNode, ExecutionPlan } from "../graph_types";
 import { asFloat, buildNodeShader, packParams, toVec4CPU } from "../node_shader_builder";
 import { compileGraph, evaluateUniformNode, getAffectedNodes, getInputChannels, getInputs, getValues, nodeWGSL, selectStaticNodes, topoSort } from "./graph_parser";
 import { inputBinding, PARAMS_BINDING, OUTPUT_BINDING, timeBinding } from "../bindings";
-import { estimateNodeCost, measureGraphCost } from "./node_cost";
+import { CacheCandidateNode, estimateNodeCost, measureGraphCost, measureNodeDispatches } from "./node_cost";
 
 export class GraphExecution {
     readonly outputs = new Map<string, GPUTexture>();
@@ -61,7 +61,8 @@ export class GraphExecution {
         device: GPUDevice,
         graph: Graph,
         width = 512,
-        height = 512
+        height = 512,
+        { profileCache = true }: { profileCache?: boolean } = {}
     ): Promise<GraphExecution> {
         if (
             !Number.isInteger(width) || !Number.isInteger(height) || 
@@ -81,6 +82,7 @@ export class GraphExecution {
 
             try {
                 await execution.run(graph);
+                if (profileCache) await execution.profileCacheCosts();
                 return execution;
             } catch (e) {
                 execution.destroy();
@@ -337,6 +339,7 @@ export class GraphExecution {
     ): Set<number> {
         const updatedPreviewIds = new Set<number>();
         this.lastDispatchCount = 0;
+        this.lastScheduledNodes.length = 0;
         if (time !== this.currentTime) {
             this.currentTime = time;
 
@@ -349,6 +352,8 @@ export class GraphExecution {
             }
         }
 
+        if (this.validResults.has(this.plan.graph.outputNodeId)) return updatedPreviewIds;
+
         const validCachedNodes = new Set<number>();
          for (const id of this.validResults) {
             // Want to add the final output node
@@ -359,7 +364,6 @@ export class GraphExecution {
         }
         
         const scheduled = topoSort(this.plan.graph, validCachedNodes);
-        this.lastScheduledNodes.length = 0;
 
         for (const node of scheduled) {
             if (this.uniformNodes.has(node.id)) {
@@ -427,6 +431,69 @@ export class GraphExecution {
     // helper to set cache set
     setCachedNodes(nodes: ReadonlySet<number> = selectStaticNodes(this.plan)): void {
         this.cachedNodes = new Set(nodes);
+    }
+
+    getCachableNodes(): CacheCandidateNode[] {
+        const candidates: CacheCandidateNode[] = [];
+
+        // if texture is static just cache final output texture
+        if (!this.plan.timeDependentNodes.has(this.plan.graph.outputNodeId)) {
+            return candidates;
+        }
+
+        for (const node of this.plan.ordered) {
+            // time-dependent results go stale on the next update
+            if (this.plan.timeDependentNodes.has(node.id)) {
+                continue;
+            }
+
+            const textures = this.textures.get(node.id);
+            const warmTime = this.warmCosts.get(node.id);
+            if (!textures || warmTime === undefined) {
+                continue;
+            }
+
+            // packed outputs can share the same GPU texture
+            const { space } = estimateNodeCost(
+                this.width,
+                this.height,
+                new Set(textures).size
+            );
+
+            candidates.push({ id: node.id, bytes: space, warmTime });
+        }
+
+        return candidates;
+    }
+
+    async profileCacheCosts(): Promise<void> {
+        const outputId = this.plan.graph.outputNodeId;
+        if (this.isProfiling || !this.plan.timeDependentNodes.has(outputId)) return;
+
+        const records = [...this.nodeRecords].filter(([id]) =>
+            this.textures.has(id) && !this.plan.timeDependentNodes.has(id) && !this.warmCosts.has(id)
+        );
+        if (records.length === 0) return;
+
+        this.isProfiling = true;
+        try {
+            // evaluate any pending edits before timing the prepared nodes
+            if (!this.validResults.has(outputId)) {
+                const encoder = this.device.createCommandEncoder();
+                this.updateTime(encoder, this.currentTime);
+                this.device.queue.submit([encoder.finish()]);
+                await this.device.queue.onSubmittedWorkDone();
+            }
+
+            const times = await measureNodeDispatches(
+                this.device, records.map(([, record]) => record), this.width, this.height, 8
+            );
+            for (const [i, [id]] of records.entries()) {
+                this.warmCosts.set(id, times[i]);
+            }
+        } finally {
+            this.isProfiling = false;
+        }
     }
 
     // Applies parameter edits, or returns false when a rebuild is required
@@ -612,34 +679,17 @@ export class GraphExecution {
                 }
             }
 
-            for (const [id, record] of this.nodeRecords) {
-                const encoder = this.device.createCommandEncoder();
-                const pass = encoder.beginComputePass();
-
-                pass.setPipeline(record.pipeline);
-                pass.setBindGroup(0, record.bindGroup);
-
-                for (let i = 0; i < 16; ++i) {
-                    pass.dispatchWorkgroups(
-                        Math.ceil(this.width / 8),
-                        Math.ceil(this.height / 8)
-                    );
-                }
-
-                pass.end();
-
-                const commands = encoder.finish();
-                const start = performance.now();
-                this.device.queue.submit([commands]);
-                await this.device.queue.onSubmittedWorkDone();
-
+            const records = [...this.nodeRecords];
+            const times = await measureNodeDispatches(
+                this.device, records.map(([, record]) => record), this.width, this.height
+            );
+            for (const [i, [id]] of records.entries()) {
                 const previewNode = [...this.previewRecordIds].find(([, recordId]) => recordId === id);
                 const nodeId = previewNode?.[0] ?? (id < 0 ? this.plan.graph.outputNodeId : id);
-                const ms = (performance.now() - start) / 16;
 
                 this.warmCosts.set(
                     nodeId,
-                    (this.warmCosts.get(nodeId) ?? 0) + ms
+                    (this.warmCosts.get(nodeId) ?? 0) + times[i]
                 );
             }
         } finally {
