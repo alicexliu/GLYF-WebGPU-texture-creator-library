@@ -29,7 +29,7 @@ const assets = [
 const lodLevels = [
     { width: animationSize, height: animationSize, maxDistance: 17 },
     { width: 128, height: 128, maxDistance: 30 },
-    { width: 64, height: 64 },
+    { width: 16, height: 16 },
 ];
 const cameraStops = [
     { name: "far", distance: 22 },
