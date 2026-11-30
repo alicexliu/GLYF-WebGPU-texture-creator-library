@@ -89,6 +89,9 @@ export function buildNodeShader(def: NodeDefinition, nodeWGSL: string,
         reads.unshift(`currentPixel = pixel;`);
         bindings.push(`@group(0) @binding(${stateBinding(def)}) var prevState: texture_2d<f32>;`);
 
+        // true if parameter i has a texture wired in
+        bindings.push(`fn isConnected(i: u32) -> bool { return params.connected[i].x > 0.5; }`);
+
         if (mode === "init")  {funcArg = 'init';}
         if (mode === "step")  {
             funcArg = 'step';

@@ -16,6 +16,7 @@ interface SimulationState {
         outputTex: GPUTexture;
         statesTex: [GPUTexture, GPUTexture];
         current: 0 | 1;
+        needsInit: boolean;
 }
 
 
@@ -361,7 +362,7 @@ export class GraphExecution {
 
         // add to sim records 
         if (nodeID !== undefined) {
-            this.simNodesRecords.set(nodeID, {initPipeline, stepPipeline, initBindGroup, stepBindGroups, paramBuffer, outputTex, statesTex, current: 0});
+            this.simNodesRecords.set(nodeID, {initPipeline, stepPipeline, initBindGroup, stepBindGroups, paramBuffer, outputTex, statesTex, current: 0, needsInit: false});
         }
 
         // encode/initialize texture with initial state (compute pass with init?)
@@ -574,15 +575,22 @@ export class GraphExecution {
                 );
                 // dispatch, ping pong 
                 const pass = encoder.beginComputePass();
-                pass.setPipeline(sim.stepPipeline);
-                pass.setBindGroup(0, sim.stepBindGroups[sim.current]);
+                if (sim.needsInit) {
+                    pass.setPipeline(sim.initPipeline);
+                    pass.setBindGroup(0, sim.initBindGroup);
+                    sim.current = 0;
+                    sim.needsInit = false;
+                } else {
+                    pass.setPipeline(sim.stepPipeline);
+                    pass.setBindGroup(0, sim.stepBindGroups[sim.current]);
+                    // ping pong 
+                    const next = sim.current === 0 ? 1 : 0;
+                    sim.current = next;
+                }
                 pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
                 pass.end();
-                // ping pong 
-                const next = sim.current === 0 ? 1 : 0;
-                sim.current = next; 
-                // copy from next == output tex x
-                encoder.copyTextureToTexture({ texture: sim.statesTex[next] }, { texture: sim.outputTex }, [this.width, this.height]);
+                // copy from current == output tex
+                encoder.copyTextureToTexture({ texture: sim.statesTex[sim.current] }, { texture: sim.outputTex }, [this.width, this.height]);
             } 
             // GPU 
             else {
@@ -675,6 +683,10 @@ export class GraphExecution {
         for (const id of getAffectedNodes(this.plan, changed)) {
             this.validResults.delete(id);
             this.warmCosts.delete(id);
+            const sim = this.simNodesRecords.get(id);
+            if (sim) {
+                sim.needsInit = true;
+            }
         }
 
         return true;

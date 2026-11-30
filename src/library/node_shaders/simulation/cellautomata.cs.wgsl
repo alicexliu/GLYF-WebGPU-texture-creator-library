@@ -12,8 +12,11 @@ fn hash(p: vec2f) -> f32 {
 
 // state.x = 1 alive, 0 dead
 fn init(uv: vec2f, seed: f32) -> vec4f {
-    let alive = select(0.0, 1.0, hash(uv * 512.0 + seed) > 0.7); // temp
-    return vec4f(alive, 0.0, 0.0, 1.0);
+    var alive = hash(uv * 512.0) > 0.7; // unwired: use hash
+    if (isConnected(0u)) {
+        alive = seed > 0.5; // wired:use texture 
+    }
+    return vec4f(select(0.0, 1.0, alive), 0.0, 0.0, 1.0);
 }
 
 fn step(uv: vec2f, seed: f32, state: vec4f) -> vec4f {
