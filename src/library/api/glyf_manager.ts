@@ -1,5 +1,7 @@
 import type { Graph } from '../graph_types';
 import { parseGlyf } from '../parser/glyf_parser';
+import { GraphExecution } from '../parser/graph_execution';
+import { applyMaxCacheSize } from '../parser/node_cost';
 import { GlyfMaterial } from './glyf_material';
 import { DEFAULT_LOD_LEVELS, GlyfLOD, GlyfLoadOptions } from "./types";
 
@@ -14,6 +16,7 @@ export class GlyfManager {
 
     readonly lodLevels: readonly GlyfLOD[];
     private memoryLimit: number;
+    private cacheMaxSize?: number;
     private timeSeconds: number = 0;
 
     constructor(device: GPUDevice, lodLevels?: readonly GlyfLOD[], memoryLimit?: number) {
@@ -43,6 +46,10 @@ export class GlyfManager {
         const material = new GlyfMaterial(this.device, graph, lodLevels);
         await material.setLod(initialLod);
         this.materials.add(material);
+        
+        // also updated the shared cache when updating lod
+        material.onChange(this.applyCacheSize.bind(this));
+        this.applyCacheSize();
 
         return material;
     }
@@ -155,6 +162,30 @@ export class GlyfManager {
     // allows updates to max memory allocated
     setMemoryLimit(memoryLimit: number) {
         this.memoryLimit = memoryLimit;
+    }
+
+    // allows updates to the maximum size allowed for the cache
+    private applyCacheSize() {
+        if (this.cacheMaxSize === undefined) return;
+
+        const executions: GraphExecution[] = [];
+        for (const material of this.materials) {
+            const execution = material.getExecution();
+            if (execution) {
+                executions.push(execution);
+            }
+        }
+
+        applyMaxCacheSize(executions, this.cacheMaxSize);
+    }
+
+    setMaxCacheSize(sizeInBytes: number) {
+        if (sizeInBytes < 0 || Number.isNaN(sizeInBytes)) {
+            throw new Error("Invalid cache size");
+        }
+
+        this.cacheMaxSize = sizeInBytes;
+        this.applyCacheSize();
     }
 
     destroy() {

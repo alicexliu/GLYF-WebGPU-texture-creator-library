@@ -182,6 +182,10 @@ export class GlyfMaterial {
         return view;
     }
 
+    getExecution() : GraphExecution | null {
+        return this.execution;
+    }
+
     destroy() {
         if (this.destroyed) {
             return;
