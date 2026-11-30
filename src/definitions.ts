@@ -60,9 +60,13 @@ export enum NodeType {
     CombineVec4 = 20,
     SinCos = 21,
     DotProduct = 22,
-    OneMinus = 23,
-    Gradient = 24,
+    Multiply3 = 23,
+    GradientMap = 24,
+    OneMinus = 26,
+    Gradient = 27,
     Clamp = 25,
+    CellAutomata = 28,
+    CyclicCA = 29
 }
 
 export interface NodeDefinition {
@@ -81,6 +85,7 @@ export interface NodeDefinition {
     useUTime?: boolean; // uses time that is from Uniform(precise), rather than from socket input(f16)
     evaluateUniform?: (args: GraphValue[], time: number) => GraphValue;
     evaluateUniformOutputs?: (args: GraphValue[], time: number) => GraphValue[];
+    simulation?: boolean; 
 }
 
 // NODE DEFINITIONS 
@@ -285,6 +290,40 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
             return asFloat(amplitude) * wave + asFloat(offset);
         },
     },
+    [NodeType.Multiply3]: {
+        typeId: NodeType.Multiply3,
+        name: "Multiply Vec3",
+        parameters: [
+            { name: "a", type: dataTypes.VEC3, socket: true, default: [1.0, 1.0, 1.0] },
+            { name: "b", type: dataTypes.VEC3, socket: true, default: [1.0, 1.0, 1.0] }
+        ],
+        outputs: [
+            { name: "out", type: dataTypes.VEC3 }
+        ],
+        evaluateUniform: ([a, b]) => {
+            const vectorA = toVec4CPU(a);
+            const vectorB = toVec4CPU(b);
+            return [
+                vectorA[0] * vectorB[0],
+                vectorA[1] * vectorB[1],
+                vectorA[2] * vectorB[2]
+            ];
+        },
+    },
+    [NodeType.GradientMap]: {
+        typeId: NodeType.GradientMap,
+        name: "Gradient Map",
+        parameters: [
+            { name: "value", type: dataTypes.FLOAT32, socket: true, default: 0.0 },
+            { name: "low", type: dataTypes.VEC4, socket: true, default: [0.0, 0.0, 0.0, 1.0] },
+            { name: "mid", type: dataTypes.VEC4, socket: true, default: [0.5, 0.5, 0.5, 1.0] },
+            { name: "high", type: dataTypes.VEC4, socket: true, default: [1.0, 1.0, 1.0, 1.0] },
+            { name: "midPosition", type: dataTypes.FLOAT32, default: 0.5 }
+        ],
+        outputs: [
+            { name: "out", type: dataTypes.VEC4 }
+        ],
+    },
     [NodeType.DotProduct]: {
         typeId: NodeType.DotProduct,
         name: "Dot Product",
@@ -409,5 +448,35 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
             const f = asFloat(factor);
             return va.map((v, i) => v * (1.0 - f) + vb[i] * f);
         },
+    },
+
+    // example simulation node test
+    [NodeType.CellAutomata]: {
+        typeId: NodeType.CellAutomata,
+        name: "Cellular Automata",
+        parameters: [
+            { name: "seed", type: dataTypes.FLOAT32, socket: true, default: 0.0 },
+            { name: "cellSize", type: dataTypes.UINT32, default: 4 },
+            { name: "speed", type: dataTypes.FLOAT32, default: 10 },
+        ],
+        outputs: [
+            { name: "out", type: dataTypes.FLOAT32 }
+        ],
+        simulation: true,
+    },
+    [NodeType.CyclicCA]: {
+        typeId: NodeType.CyclicCA,
+        name: "Cyclic Automata",
+        parameters: [
+            { name: "seed", type: dataTypes.FLOAT32, socket: true, default: 0.0 },
+            { name: "states", type: dataTypes.UINT32, default: 14 },
+            { name: "threshold", type: dataTypes.UINT32, default: 1 },
+            { name: "cellSize", type: dataTypes.UINT32, default: 4 },
+            { name: "speed", type: dataTypes.FLOAT32, default: 10 },
+        ],
+        outputs: [
+            { name: "out", type: dataTypes.FLOAT32 }
+        ],
+        simulation: true,
     }
 };

@@ -1,43 +1,140 @@
 import Stats from 'stats.js';
 import { GUI } from 'dat.gui';
 
-import { initWebGPU, Renderer, canvasFormat, device } from './node_editor/renderer';
+import { initWebGPU, Renderer, device } from './node_editor/renderer';
 import { TextureRenderer } from './node_editor/texture_render';
 
 import { setupLoaders, Scene } from './stage/scene';
 import { Camera } from './stage/camera';
 import { Stage } from './stage/stage';
 import { createEditor } from './node_editor/editor';
+import { graphEditNode } from './node_editor/graph_edit_node';
 import { Rete2Graph, setupPngExport } from './node_editor/import_export';
 import { Graph } from './library/graph_types';
 import { GraphExecution } from './library/parser/graph_execution';
+import { GPUGraphExecution } from './library/parser/gpu_graph_execution';
 import { setupResizableLayout } from './layout';
-import { setNodePreviewTextures } from './node_editor/node_preview';
 
-let execution: GraphExecution;
-let latestGraphUpdate = 0;
 
-async function updateGraph(graph: Graph): Promise<boolean> {
-    const graphUpdate = ++latestGraphUpdate;
+const profileButton = document.getElementById("profileCosts") as HTMLButtonElement;
+const cacheMode = document.getElementById("cacheMode") as HTMLSelectElement;
+const backendMode = document.getElementById("backendMode") as HTMLSelectElement;
+const costRows = document.getElementById("costRows")!;
+const costSummary = document.getElementById("costSummary")!;
+const costStatus = document.getElementById("costStatus")!;
+
+let execution: GraphExecution | GPUGraphExecution;
+let graphUpdates: Promise<boolean> = Promise.resolve(true);
+
+function applyCacheMode(): void {
+    if (execution instanceof GraphExecution) {
+        execution.setCachedNodes(
+            cacheMode.value === "static" ? undefined : new Set()
+        );
+    }
+}
+
+async function profileCurrentGraph(): Promise<boolean> {
     try {
-        const newExecution = await GraphExecution.create(device, graph);
-        if (graphUpdate !== latestGraphUpdate) {
-            newExecution.destroy();
-            return false;
+        if (execution instanceof GraphExecution) {
+            await execution.profileNodeCosts();
+        }
+        await execution.profileGraphCost();
+        costStatus.textContent =
+            (execution instanceof GraphExecution ? "CPU Graph evaluation: " : "GPU Graph evaluation: ") +
+            execution.graphTimeMs!.toFixed(4) + " ms.";
+
+        return true;
+    } catch (error) {
+        costStatus.textContent = "Profiling failed; see the console.";
+        console.error(error);
+        return false;
+    } finally {
+        profileButton.disabled = false;
+        updateCostPanel();
+    }
+}
+
+// Queues profiling after pending graph edits
+function queueCostProfile(): void {
+    profileButton.disabled = true;
+    costStatus.textContent = "Measuring...";
+    graphUpdates = graphUpdates.then(profileCurrentGraph);
+}
+
+// Refreshes the table without rebuilding the editor or renderer
+function updateCostPanel(): void {
+    if (!execution) {
+        return;
+    }
+
+    const interpreter = execution instanceof GPUGraphExecution;
+    cacheMode.disabled = interpreter;
+    costSummary.textContent =
+        (interpreter ? "GPU Graph evaluation" : "CPU Graph evaluation") +
+        ": last evaluation: " + execution.lastDispatchCount +
+        " GPU dispatches. Allocated images: " +
+        (execution.allocatedImageBytes / 1048576).toFixed(2) + " MiB.";
+
+    costRows.replaceChildren();
+    if (!(execution instanceof GraphExecution)) {
+        return;
+    }
+
+    for (const row of execution.getNodeCosts()) {
+        const tr = document.createElement("tr");
+        const cells = [
+            "#" + row.id + " " + row.name,
+            row.dynamic ? "Dynamic" : "Static",
+            row.warmTime == null ? "Not measured" : row.warmTime.toFixed(4),
+            row.space == 0 ? "—" : (row.space / 1048576).toFixed(2),
+            row.state,
+        ];
+
+        for (const value of cells) {
+            const td = document.createElement("td");
+            td.textContent = value;
+            tr.append(td);
         }
 
+        costRows.append(tr);
+    }
+}
+
+async function applyGraphUpdate(graph: Graph, mode: string): Promise<boolean> {
+    try {
+        if (mode === "specialized" && execution instanceof GraphExecution && execution.updateGraph(graph)) {
+            costStatus.textContent = "";
+            return true;
+        }
+
+        const newExecution = await (mode === "interpreter"
+            ? GPUGraphExecution.create(device, graph)
+            : GraphExecution.create(device, graph));
         const old = execution;
         execution = newExecution;
-        setNodePreviewTextures(device, canvasFormat, execution.nodePreviews);
+        applyCacheMode();
         if (renderer) {
             setRenderer();
         }
         old?.destroy();
+        costStatus.textContent = "";
+        updateCostPanel();
         return true;
     } catch (e) {
         console.error("Error executing graph:", e);
+        backendMode.value = execution instanceof GPUGraphExecution ? "interpreter" : "specialized";
+        costStatus.textContent = (e instanceof Error ? e.message : String(e)) +
+            ". Keeping the previous preview.";
         return false;
     }
+}
+
+async function updateGraph(graph: Graph): Promise<boolean> {
+    const snapshot = structuredClone(graph);
+    const mode = backendMode.value;
+    graphUpdates = graphUpdates.then(() => applyGraphUpdate(snapshot, mode));
+    return graphUpdates;
 }
 
 // get the GPU adapter + device
@@ -47,6 +144,15 @@ await initWebGPU();
 // node graph setup
 let ready = false
 const editor = await createEditor(document.getElementById("rete")!, g => ready ? updateGraph(g) : undefined);
+graphEditNode.onSimCommand = (id, command) => {
+    if (!(execution instanceof GraphExecution)) return false;
+    if (command === "reset") {
+        execution.resetSim(id);
+        return false;
+    }
+    // else toggle 
+    return execution.toggleSim(id);
+};
 ready = true;
 await updateGraph(Rete2Graph(editor));
 setupPngExport(device, () => Rete2Graph(editor));
@@ -106,3 +212,10 @@ function setRenderer(mode: string = renderMode.mode) {
 renderModeController.onChange(setRenderer);
 
 setRenderer();
+
+profileButton.addEventListener("click", queueCostProfile);
+cacheMode.addEventListener("change", applyCacheMode);
+backendMode.addEventListener("change", () => { void updateGraph(Rete2Graph(editor)); });
+
+updateCostPanel();
+setInterval(updateCostPanel, 250);

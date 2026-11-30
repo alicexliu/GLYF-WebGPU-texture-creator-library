@@ -4,9 +4,9 @@
 
 
     import { GraphExecution } from '../library/parser/graph_execution';
+    import { GPUGraphExecution } from '../library/parser/gpu_graph_execution';
     import { buildNodeShader, packParams } from '../library/node_shader_builder';
     import { nodeDefinitions, NodeType } from '../definitions';
-    import { refreshNodePreviews } from './node_preview';
     // temp
     import colorWGSL from '../library/node_shaders/generate/color.cs.wgsl?raw';
 
@@ -25,7 +25,7 @@
         sphereParamsBuffer?: GPUBuffer;
 
         sampler: GPUSampler;
-        execution: GraphExecution;
+        execution: GraphExecution | GPUGraphExecution;
         private readonly spherePreview: boolean;
         private sphereDragStart?: {
             button: number;
@@ -44,7 +44,7 @@
         constructor(
             stage: Stage,
             texture: GPUTexture,
-            execution: GraphExecution,
+            execution: GraphExecution | GPUGraphExecution,
             normalTexture: GPUTexture,
             spherePreview = false,
             private readonly spherePosition = { x: 0.5, y: 0.5, radius: 1, yaw: 0, pitch: 0 },
@@ -300,12 +300,15 @@
         };
 
         override draw() {
+            if (this.execution.isProfiling) return;
             const canvasTextureView = renderer.context.getCurrentTexture().createView();
             const encoder = renderer.device.createCommandEncoder();
 
             // compute animated textures 
             const elapsedTime = (performance.now() - this.startTime) / 1000
-            const updatedPreviewIds = this.execution.updateTime(encoder, elapsedTime);
+            if (this.execution instanceof GraphExecution) {
+                this.execution.updateTime(encoder, elapsedTime);
+            }
         
             // render pass
             const renderPass = encoder.beginRenderPass({
@@ -326,6 +329,5 @@
             renderPass.end();
 
             renderer.device.queue.submit([encoder.finish()]);
-            refreshNodePreviews(updatedPreviewIds);
         }
     }

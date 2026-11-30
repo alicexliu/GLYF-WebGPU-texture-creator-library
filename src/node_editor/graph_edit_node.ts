@@ -66,6 +66,13 @@ export class ColorPickerControl extends ClassicPreset.Control {
     }
 }
 
+// for sim
+export class SimControl extends ClassicPreset.Control {
+    paused = false;
+    constructor(readonly nodeId: number) { super(); }
+}
+}
+
 export function getControlLabel(control: ClassicPreset.Control) {
     return controlLabels.get(control);
 }
@@ -83,6 +90,7 @@ export class graphEditNode extends ClassicPreset.Node {
     // unique node ids
     private static nextId = 0;
     static onChange: (node: graphEditNode) => void = () => {};
+    static onSimCommand: (nodeId: number, command: "reset" | "toggle") => boolean = () => false;
 
     
 
@@ -155,6 +163,10 @@ export class graphEditNode extends ClassicPreset.Node {
 
         for (const out of def.outputs) {
             this.addOutput(out.name, new ClassicPreset.Output(getSocket(out.type.type), out.name));
+        }
+
+        if (def.simulation) {
+            this.addControl("sim", new SimControl(this.graphId));
         }
     } // constructor
 

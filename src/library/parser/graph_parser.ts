@@ -1,6 +1,6 @@
 // Parsing to generate WGSL for each texture Graph
 
-import { Graph, GraphNode, GraphValue } from "../graph_types";
+import { ExecutionPlan, Graph, GraphNode, GraphValue } from "../graph_types";
 import colorWGSL from "../node_shaders/generate/color.cs.wgsl?raw";
 import constantWGSL from "../node_shaders/generate/constant.cs.wgsl?raw";
 import addWGSL from "../node_shaders/combine/add.cs.wgsl?raw";
@@ -21,9 +21,13 @@ import combineVec3WGSL from "../node_shaders/combine/combine_vec3.cs.wgsl?raw";
 import combineVec4WGSL from "../node_shaders/combine/combine_vec4.cs.wgsl?raw";
 import sinCosWGSL from "../node_shaders/combine/sin_cos.cs.wgsl?raw";
 import dotProductWGSL from "../node_shaders/combine/dot_product.cs.wgsl?raw";
+import multiply3WGSL from "../node_shaders/combine/multiply3.cs.wgsl?raw";
+import gradientMapWGSL from "../node_shaders/combine/gradient_map.cs.wgsl?raw";
 import oneMinusWGSL from "../node_shaders/combine/one_minus.cs.wgsl?raw";
 import gradientWGSL from "../node_shaders/generate/gradient.cs.wgsl?raw";
 import clampWGSL from "../node_shaders/combine/clamp.cs.wgsl?raw";
+import cellAutomataWGSL from "../node_shaders/simulation/cellautomata.cs.wgsl?raw";
+import cyclicCAWGSL from "../node_shaders/simulation/cyclic_ca.cs.wgsl?raw";
 import { nodeDefinitions, NodeType } from "../../definitions";
 
 export const nodeWGSL = {
@@ -47,17 +51,25 @@ export const nodeWGSL = {
     [NodeType.CombineVec4]: {name: "combine_vec4", source: combineVec4WGSL},
     [NodeType.SinCos]: {name: "sin_cos", source: sinCosWGSL},
     [NodeType.DotProduct]: {name: "dot_product", source: dotProductWGSL},
+    [NodeType.Multiply3]: {name: "multiply3", source: multiply3WGSL},
+    [NodeType.GradientMap]: {name: "gradient_map", source: gradientMapWGSL},
     [NodeType.OneMinus]: {name: "one_minus", source: oneMinusWGSL},
     [NodeType.Gradient]: {name: "gradient", source: gradientWGSL},
     [NodeType.Clamp]: {name: "clamp", source: clampWGSL},
+    [NodeType.CellAutomata]: {name: "cell_automata", source: cellAutomataWGSL},
+    [NodeType.CyclicCA]: {name: "cyclic_ca", source: cyclicCAWGSL},
 };
 
 // dfs node visit helper for tarjan's
 function dfs_visit(
     G: Graph, u: GraphNode,
     color: Map<GraphNode, number>,
-    f: GraphNode[]
+    f: GraphNode[],
+    validCachedNodes: ReadonlySet<number>
 ): void {
+    if (validCachedNodes.has(u.id)) {
+        return;
+    }
     color.set(u, 1);
     for (const c of u.connections) {
         const v = G.nodes.find(n => n.id == c.upstreamNodeId);
@@ -68,7 +80,7 @@ function dfs_visit(
             throw new Error(`Graph has a cycle`);
         }
         if (color.get(v) == 0) {
-            dfs_visit(G, v, color, f);
+            dfs_visit(G, v, color, f, validCachedNodes);
         }
     }
 
@@ -78,7 +90,7 @@ function dfs_visit(
 
 // Tarjan's to sort Graph (which should be DAG)
 // Returns nodes in decreasing order of finish time
-export function topoSort(G: Graph) {
+export function topoSort(G: Graph, validCachedNodes: ReadonlySet<number> = new Set()) {
     // perform DFS
     // 0=WHITE, 1=GRAY, 2=BLACK
     const nodeColor = new Map<GraphNode, number>();
@@ -86,18 +98,14 @@ export function topoSort(G: Graph) {
         nodeColor.set(n, 0);
     }
 
+    // We only need to look at the nodes connected to the output node
     const outputNode = G.nodes.find(n => n.id === G.outputNodeId);
     if (!outputNode) {
         throw new Error(`Missing output node ${G.outputNodeId}`);
     }
 
     const f: GraphNode[] =[];
-    dfs_visit(G, outputNode, nodeColor, f);
-    for (const node of G.nodes) {
-        if (nodeColor.get(node) === 0) {
-            dfs_visit(G, node, nodeColor, f);
-        }
-    }
+    dfs_visit(G, outputNode, nodeColor, f, validCachedNodes);
     
     return f;
 }
@@ -201,4 +209,83 @@ export function getInputChannels(node: GraphNode, nodes: GraphNode[]): number[] 
         }
     }
     return channels;
+}
+
+
+// Sort graph to collect consumers and time dependence for each node
+export function compileGraph(graph: Graph): ExecutionPlan {
+    const snapshot = structuredClone(graph);
+    const ordered = topoSort(snapshot);
+
+    const plan: ExecutionPlan = {
+        graph: snapshot,
+        ordered,
+        consumers: new Map(),
+        timeDependentNodes: new Set(),
+    };
+
+    for (const node of ordered) {
+        plan.consumers.set(node.id, new Set());
+    }
+
+    for (const node of ordered) {
+        const def = nodeDefinitions[node.typeId];
+        if (!def) {
+            throw new Error("Invalid node type");
+        }
+
+        let isAnimated = Boolean(def.useUTime || def.simulation);
+
+        for (const c of node.connections) {
+            plan.consumers.get(c.upstreamNodeId)!.add(node.id);
+            if (plan.timeDependentNodes.has(c.upstreamNodeId)) {
+                isAnimated = true;
+            }
+        }
+
+        if (isAnimated) {
+            plan.timeDependentNodes.add(node.id);
+        }
+    }
+
+    return plan;
+}
+
+// Collects changed nodes and all downstream nodes that are consumers
+// of its output
+export function getAffectedNodes(
+    plan: ExecutionPlan,
+    changedNodes: Iterable<number>
+): Set<number> {
+    const affected = new Set<number>();
+    const pending = [...changedNodes];
+
+    while (pending.length > 0) {
+        const id = pending.pop()!;
+        
+        if (affected.has(id)) {
+            continue;
+        }
+
+        affected.add(id);
+
+        for (const consumer of plan.consumers.get(id) ?? []) {
+            pending.push(consumer);
+        }
+    }
+
+    return affected;
+}
+
+// Getter for static nodes
+export function selectStaticNodes(plan: ExecutionPlan): Set<number> {
+    const selected = new Set<number>();
+
+    for (const node of plan.ordered) {
+        if (!plan.timeDependentNodes.has(node.id)) {
+            selected.add(node.id);
+        }
+    }
+
+    return selected;
 }
