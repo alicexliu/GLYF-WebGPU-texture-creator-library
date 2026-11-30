@@ -66,7 +66,8 @@ export enum NodeType {
     Gradient = 27,
     Clamp = 25,
     CellAutomata = 28,
-    CyclicCA = 29
+    CyclicCA = 29,
+    ReactionDiffusion = 30
 }
 
 export interface NodeDefinition {
@@ -466,6 +467,20 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
             { name: "threshold", type: dataTypes.UINT32, default: 1 },
             { name: "cellSize", type: dataTypes.UINT32, default: 4 },
             { name: "speed", type: dataTypes.FLOAT32, default: 10 },
+        ],
+        outputs: [
+            { name: "out", type: dataTypes.FLOAT32 }
+        ],
+        simulation: true,
+    },
+    [NodeType.ReactionDiffusion]: {
+        typeId: NodeType.ReactionDiffusion,
+        name: "Reaction Diffusion",
+        parameters: [
+            { name: "seed", type: dataTypes.FLOAT32, socket: true, default: 0.0 },
+            { name: "feed", type: dataTypes.FLOAT32, default: 0.055 },
+            { name: "kill", type: dataTypes.FLOAT32, default: 0.062 },
+            { name: "speed", type: dataTypes.FLOAT32, default: 300 },
         ],
         outputs: [
             { name: "out", type: dataTypes.FLOAT32 }
