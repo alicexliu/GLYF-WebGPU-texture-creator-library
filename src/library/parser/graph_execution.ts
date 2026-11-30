@@ -44,8 +44,9 @@ export class GraphExecution {
 
     private constructor(
         private readonly device: GPUDevice,
-        private readonly width: number,
-        private readonly height: number
+        public readonly width: number,
+        public readonly height: number,
+        initialTime: number
     ) {
         this.default = this.createTexture(width, height);
         this.timeBuffer = this.device.createBuffer({
@@ -53,6 +54,7 @@ export class GraphExecution {
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
         });
         this.buffers.push(this.timeBuffer);
+        this.setTime(initialTime);
     }
 
     // Takes in a Graph and executes it on GPU
@@ -61,7 +63,8 @@ export class GraphExecution {
         device: GPUDevice,
         graph: Graph,
         width = 512,
-        height = 512
+        height = 512,
+        initialTime = 0
     ): Promise<GraphExecution> {
         if (
             !Number.isInteger(width) || !Number.isInteger(height) || 
@@ -77,7 +80,7 @@ export class GraphExecution {
                 nodeIds.add(node.id);
             }
 
-            const execution = new GraphExecution(device, width, height);
+            const execution = new GraphExecution(device, width, height, initialTime);
 
             try {
                 await execution.run(graph);
@@ -262,7 +265,7 @@ export class GraphExecution {
                 node.connections.every(c => this.uniformNodes.has(c.upstreamNodeId));
 
             if (isUniform) {
-                const val = evaluateUniformNode(node, this.uniformNodes, 0);
+                const val = evaluateUniformNode(node, this.uniformNodes, this.currentTime);
                 this.uniformNodes.set(node.id, val);
                 const previewRecordId = -(node.id + 3);
                 const previewTexture = await this.encodeNode(

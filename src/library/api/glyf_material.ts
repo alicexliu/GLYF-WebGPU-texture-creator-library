@@ -1,17 +1,36 @@
 import type { Graph } from '../graph_types';
 import { GraphExecution } from '../parser/graph_execution';
 import { DEFAULT_LOD_LEVELS, GlyfLOD, GlyfOutput } from "./types";
+import { nodeDefinitions, NodeType } from '../../definitions';
 
+type PendingGeneration = {
+    width: number;
+    height: number;
+    level: number;
+    promise: Promise<boolean>;
+};
+
+// TODO: keep track of bytes for memory limit
+// TODO: edit graph_execution to not always run node previews
 export class GlyfMaterial {
     private readonly device: GPUDevice;
     private readonly graph: Graph;
 
-    private execution: GraphExecution;
-    private textures: Map<string, GPUTexture> = new Map();
+    private execution: GraphExecution | null = null;
+    private views: Map<GlyfOutput, GPUTextureView> = new Map();
 
-    private readonly lodLevels: readonly GlyfLOD[];
-    private currLod: number = 0;
-    private animated: boolean = false;
+    private currTime = 0;
+    public readonly animated: boolean = false;
+    public readonly simulated: boolean = false;
+
+    public readonly lodLevels: readonly GlyfLOD[];
+    private currLod: number = -1;
+    
+    private pendingGeneration: PendingGeneration | null = null;
+    private requestId = 0;
+    public destroyed: boolean = false;
+
+    private listeners: Set<() => void> = new Set();
 
     constructor(
         device: GPUDevice, graph: Graph,
@@ -20,45 +39,160 @@ export class GlyfMaterial {
         this.device = device;
         this.graph = graph;
         this.lodLevels = lodLevels;
+        this.animated = this.isAnimated(graph);
+        this.simulated = this.isSimulated(graph);
+    }
+
+    isAnimated(graph: Graph) {
+        return graph.nodes.some((n) => {
+            const def = nodeDefinitions[n.typeId];
+            return n.typeId === NodeType.Time || Boolean(def?.useUTime);
+        });
+    }
+
+    isSimulated(graph: Graph) {
+        // TODO: this function
+        return false;
+    }
+
+    onChange(listener: () => void): () => void {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
     }
 
     async setLod(level: number): Promise<void> {
-        // setting to the same lod; no change
-        if (this.currLod === level) {
+        if (this.destroyed) {
+            throw new Error("GlyfMaterial has been destroyed");
+        }
+
+        // clamp level
+        level = Math.max(0, Math.min(level, this.lodLevels.length - 1))
+
+        if (this.currLod === level && !this.pendingGeneration) {
             return;
         }
 
-        const width = this.lodLevels[level].width;
-        const height = this.lodLevels[level].height;
-        await this.generate(width, height);
-
-        this.currLod = level;
+        await this.generate(level);
     }
 
-    async generate(width: number, height: number): Promise<void> {
+    private async generate(level: number): Promise<boolean> {
+        const { width, height } = this.lodLevels[level];
 
-        // create new graph execution
-        const old = this.execution
-        const newExecution = await GraphExecution.create(this.device, this.graph, width, height);
-        this.execution = newExecution
+        // pending generation is the same as curr
+        if (this.pendingGeneration?.width === width && this.pendingGeneration?.height === height) {
+            return this.pendingGeneration.promise;
+        }
 
+        // execution is already at the desired dimensions
+        if (this.execution && this.execution.width === width &&
+                    this.execution.height === height) {
+            this.requestId++;
+            this.pendingGeneration = null;
+            this.currLod = level;
+            return Promise.resolve(true);
+        }
 
+        // update the pending generation
+        const reqId = ++this.requestId;
+        const pending: PendingGeneration = {
+            width,
+            height,
+            level,
+            promise: Promise.resolve(false)
+        };
+        this.pendingGeneration = pending;
 
-        // destroy old execution after updates
-        old?.destroy()
+        pending.promise = Promise.resolve().then(
+            () => this.buildGeneration(pending, reqId)
+        );
+
+        return pending.promise;
+    }
+
+    async buildGeneration(pending: PendingGeneration, reqId: number): Promise<boolean> {
+        let candidate: GraphExecution;
+
+        try {
+            candidate = await GraphExecution.create(
+                this.device,
+                this.graph,
+                pending.width,
+                pending.height,
+                this.currTime
+            );
+        } catch (error) {
+            if (reqId !== this.requestId || this.destroyed) {
+                return false;
+            }
+
+            this.pendingGeneration = null;
+            throw error;
+        }
+
+        // new request was made after this one
+        if (reqId !== this.requestId || this.destroyed) {
+            candidate.destroy();
+            return false;
+        }
+
+        // swap
+        const old = this.execution;
+        this.execution = candidate;
+        this.currLod = pending.level;
+        this.pendingGeneration = null;
+        this.views.clear();
+
+        // destroy old
+        old?.destroy();
+
+        for (const listener of this.listeners) {
+            try {
+                listener();
+            } catch (error) {
+                console.error("GlyfMaterial listener failed:", error);
+            }
+        }
+
+        return true;
+    }
+
+    updateTime(encoder: GPUCommandEncoder, time: number): void {
+        this.currTime = time;
+        if (!this.destroyed && this.animated && this.execution) {
+            this.execution.updateTime(encoder, time);
+        }
     }
 
     getTexture(type: GlyfOutput) {
-
+        return this.execution?.outputs.get(type)
     }
 
     getView(type: GlyfOutput) {
+        let view = this.views.get(type);
+        if (!view) {
+            const texture = this.getTexture(type);
 
+            if (texture) {
+                view = texture.createView();
+                this.views.set(type, view);
+            }
+        }
+        return view;
     }
 
     destroy() {
-        this.execution.destroy();
-        this.textures.clear();
-        
+        if (this.destroyed) {
+            return;
+        }
+
+        this.destroyed = true;
+        this.requestId++;
+        this.pendingGeneration = null;
+
+        this.execution?.destroy();
+        this.execution = null;
+
+        this.views.clear();
+        this.listeners.clear();
     }
 }
