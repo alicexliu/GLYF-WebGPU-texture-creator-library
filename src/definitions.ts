@@ -68,7 +68,14 @@ export enum NodeType {
 export interface NodeDefinition {
     typeId: NodeType;
     name: string;
-    parameters: Array<{ name: string; type: { size: number; type: string; }; socket?: boolean; default?: GraphValue; toggle?: boolean; }>;
+    parameters: Array<{
+        name: string;
+        type: { size: number; type: string; };
+        socket?: boolean;
+        default?: GraphValue;
+        toggle?: boolean;
+        range?: { min: number; max: number; step?: number };
+    }>;
     outputs: Array<{ name: string; type: { size: number; type: string; } }>;
     packedOutputType?: string;
     useUTime?: boolean; // uses time that is from Uniform(precise), rather than from socket input(f16)
@@ -197,7 +204,7 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
         typeId: NodeType.Step,
         name: "Step",
         parameters: [
-            { name: "edge", type: dataTypes.FLOAT32, socket: true, default: 0.5 },
+            { name: "edge", type: dataTypes.FLOAT32, socket: true, default: 0.5, range: { min: 0, max: 1, step: 0.01 } },
             { name: "x", type: dataTypes.FLOAT32, socket: true, default: 0.0 }
         ],
         outputs: [
@@ -391,7 +398,7 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
         parameters: [
             { name: "a", type: dataTypes.VEC4, socket: true },
             { name: "b", type: dataTypes.VEC4, socket: true },
-            { name: "factor", type: dataTypes.FLOAT32, socket: true, default: 0.5 }
+            { name: "factor", type: dataTypes.FLOAT32, socket: true, default: 0.5, range: { min: 0, max: 1, step: 0.01 } }
         ],
         outputs: [
             { name: "out", type: dataTypes.VEC4 }

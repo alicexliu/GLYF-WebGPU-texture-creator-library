@@ -136,6 +136,97 @@ html, body {
     font-size: 12px;
 }
 
+.rete-slider-control {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.rete-slider-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.rete-slider-control input[type="range"] {
+    appearance: none;
+    box-sizing: border-box;
+    width: calc(100% - 4px);
+    min-width: 0;
+    height: 6px;
+    margin: 9px 2px;
+    padding: 0;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.rete-slider-control input[type="range"]::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 999px;
+    background: transparent;
+}
+
+.rete-slider-control input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -5px;
+    border: 2px solid #d7e5ff;
+    border-radius: 50%;
+    background: #7aa7e8;
+    box-shadow: 0 1px 3px #0009;
+}
+
+.rete-slider-control input[type="range"]::-moz-range-track {
+    height: 6px;
+    border-radius: 999px;
+    background: transparent;
+}
+
+.rete-slider-control input[type="range"]::-moz-range-progress {
+    height: 6px;
+    border-radius: 999px;
+    background: transparent;
+}
+
+.rete-slider-control input[type="range"]::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: 2px solid #d7e5ff;
+    border-radius: 50%;
+    background: #7aa7e8;
+    box-shadow: 0 1px 3px #0009;
+}
+
+.rete-slider-control input[type="range"]:focus-visible {
+    outline: 2px solid #7aa7e8;
+    outline-offset: 2px;
+}
+
+.rete-slider-value {
+    box-sizing: border-box;
+    width: 76px;
+    flex: 0 0 76px;
+    height: 26px;
+    padding: 3px 6px;
+    border: 1px solid #4f5968;
+    border-radius: 5px;
+    background: #252a33;
+    color: #e7edf7;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.rete-slider-value:focus-visible {
+    border-color: #7aa7e8;
+    outline: 2px solid #7aa7e8;
+    outline-offset: 1px;
+}
+
 .rete-color-inputs {
     display: flex;
     box-sizing: border-box;

@@ -13,7 +13,7 @@ import { Rete2Graph } from "./import_export";
 import { NodePreview } from "./node_preview";
 
 // custom nodes 
-import { ColorPickerControl, getControlLabel, graphEditNode, ToggleControl } from "./graph_edit_node";
+import { ColorPickerControl, getControlLabel, graphEditNode, SliderControl, ToggleControl } from "./graph_edit_node";
 import { NodeType } from "../definitions";
 
 import type { Graph, GraphNode, GraphConnection } from "../library/graph_types";
@@ -183,6 +183,63 @@ function ColorPickerView({ control, label }: { control: ColorPickerControl; labe
     );
 }
 
+function SliderControlView({ control, label }: { control: SliderControl; label: string | undefined }) {
+    const [rangeValue, setRangeValue] = useState(control.value);
+    const [numberValue, setNumberValue] = useState(String(control.value));
+    const progress = control.max === control.min
+        ? 100
+        : ((rangeValue - control.min) / (control.max - control.min)) * 100;
+
+    const updateFromSlider = (value: number) => {
+        control.setValue(value);
+        setRangeValue(control.value);
+        setNumberValue(String(control.value));
+    };
+
+    return createElement(
+        "div",
+        { className: "rete-slider-control" },
+        createElement(
+            "div",
+            { className: "rete-slider-heading" },
+            createElement("span", { className: "rete-parameter-label" }, label),
+            createElement("input", {
+                type: "number",
+                className: "rete-slider-value",
+                min: control.min,
+                max: control.max,
+                step: "any",
+                value: numberValue,
+                "aria-label": `${label ?? "Value"} numeric value`,
+                onPointerDown: (event: ReactPointerEvent<HTMLInputElement>) => event.stopPropagation(),
+                onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                    const value = event.currentTarget.value;
+                    setNumberValue(value);
+                    if (value !== "" && Number.isFinite(Number(value))) {
+                        control.setValue(Number(value));
+                        setRangeValue(control.value);
+                    }
+                },
+                onBlur: () => setNumberValue(String(control.value)),
+            })
+        ),
+        createElement("input", {
+            type: "range",
+            min: control.min,
+            max: control.max,
+            step: control.step ?? "any",
+            value: rangeValue,
+            "aria-label": `${label ?? "Value"} slider`,
+            style: {
+                background: `linear-gradient(90deg, #7aa7e8 0%, #7aa7e8 ${progress}%, #454d5a ${progress}%, #454d5a 100%)`,
+            },
+            onPointerDown: (event: ReactPointerEvent<HTMLInputElement>) => event.stopPropagation(),
+            onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
+                updateFromSlider(Number(event.currentTarget.value)),
+        })
+    );
+}
+
 // editor ---------
     type Schemes = GetSchemes<
     // ClassicPreset.Node, 
@@ -250,6 +307,13 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
                         { className: "rete-parameter-control" },
                         createElement("span", { className: "rete-parameter-label" }, label),
                         createElement(ColorPickerView, { control: payload, label })
+                    );
+                }
+                if (payload instanceof SliderControl) {
+                    return () => createElement(
+                        "div",
+                        { className: "rete-parameter-control" },
+                        createElement(SliderControlView, { control: payload, label })
                     );
                 }
                 if (!label || !(payload instanceof ClassicPreset.InputControl)) return null;

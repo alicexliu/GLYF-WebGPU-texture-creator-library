@@ -22,6 +22,27 @@ export class ToggleControl extends ClassicPreset.Control {
     }
 }
 
+export class SliderControl extends ClassicPreset.Control {
+    value: number;
+
+    constructor(
+        initial: number,
+        readonly min: number,
+        readonly max: number,
+        readonly step: number | undefined,
+        private readonly change: (value: number) => void
+    ) {
+        super();
+        this.value = Math.min(max, Math.max(min, initial));
+    }
+
+    setValue(value: number) {
+        if (!Number.isFinite(value)) return;
+        this.value = Math.min(this.max, Math.max(this.min, value));
+        this.change(this.value);
+    }
+}
+
 export class ColorPickerControl extends ClassicPreset.Control {
     value: number[];
 
@@ -111,7 +132,7 @@ export class graphEditNode extends ClassicPreset.Node {
                     }
                     control = new ColorPickerControl(parameterValue, value => update(i, value));
                 } else {
-                    control = this.makeControl(i, param.type.type);
+                    control = this.makeControl(i, param.type.type, param.range);
                 }
                 controlLabels.set(control, param.name);
             }
@@ -137,13 +158,19 @@ export class graphEditNode extends ClassicPreset.Node {
         }
     } // constructor
 
-    private makeControl(paramIndex: number, dataType: string) {
+    private makeControl(paramIndex: number, dataType: string, range?: { min: number; max: number; step?: number }) {
         const update = (v: GraphValue) => {
             this.params[paramIndex] = v;
             graphEditNode.onChange(this);
         };
 
         const value = this.params[paramIndex];
+        if (range) {
+            if (dataType !== "float32" || typeof value !== "number") {
+                throw new Error(`${this.label}.${paramIndex}: sliders require a numeric parameter`);
+            }
+            return new SliderControl(value, range.min, range.max, range.step, update);
+        }
 
         switch (dataType) {
             case "float32":
