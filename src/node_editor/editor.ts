@@ -463,6 +463,7 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
         ["Simulation", [
             nodeMenuItem(NodeType.CellAutomata),
             nodeMenuItem(NodeType.CyclicCA),
+            nodeMenuItem(NodeType.ReactionDiffusion),
         ]],
     ];
 
