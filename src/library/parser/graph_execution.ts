@@ -18,6 +18,7 @@ interface SimulationState {
         current: 0 | 1;
         needsInit: boolean;
         paused: boolean;
+        bank: number;
 }
 
 
@@ -363,7 +364,7 @@ export class GraphExecution {
 
         // add to sim records 
         if (nodeID !== undefined) {
-            this.simNodesRecords.set(nodeID, {initPipeline, stepPipeline, initBindGroup, stepBindGroups, paramBuffer, outputTex, statesTex, current: 0, needsInit: false, paused: false});
+            this.simNodesRecords.set(nodeID, {initPipeline, stepPipeline, initBindGroup, stepBindGroups, paramBuffer, outputTex, statesTex, current: 0, needsInit: false, paused: false, bank: 0});
         }
 
         // encode/initialize texture with initial state (compute pass with init?)
@@ -517,6 +518,7 @@ export class GraphExecution {
     ): Set<number> {
         const updatedPreviewIds = new Set<number>();
         this.lastDispatchCount = 0;
+        const frameDelta = Math.min(Math.max(time - this.currentTime, 0), 0.1);
         if (time !== this.currentTime) {
             this.currentTime = time;
 
@@ -584,14 +586,22 @@ export class GraphExecution {
                     pass.setBindGroup(0, sim.initBindGroup);
                     sim.current = 0;
                     sim.needsInit = false;
+                    sim.bank = 0;
+                    pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
                 } else {
+                    const speed = Number(values[def.parameters.findIndex(p => p.name === "speed")] ?? 0);
+                    sim.bank = Math.min(sim.bank + frameDelta * speed, 8);
+                    const steps = Math.min(Math.floor(sim.bank), 8);
+                    sim.bank -= steps;
+
                     pass.setPipeline(sim.stepPipeline);
-                    pass.setBindGroup(0, sim.stepBindGroups[sim.current]);
-                    // ping pong 
-                    const next = sim.current === 0 ? 1 : 0;
-                    sim.current = next;
+                    for (let i = 0; i < steps; ++i) {
+                        pass.setBindGroup(0, sim.stepBindGroups[sim.current]);
+                        pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+                        // ping pong 
+                        sim.current = sim.current === 0 ? 1 : 0;
+                    }
                 }
-                pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
                 pass.end();
                 // copy from current == output tex
                 encoder.copyTextureToTexture({ texture: sim.statesTex[sim.current] }, { texture: sim.outputTex }, [this.width, this.height]);

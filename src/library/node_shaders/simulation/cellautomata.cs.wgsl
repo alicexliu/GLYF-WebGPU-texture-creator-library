@@ -10,13 +10,11 @@ fn hash(p: vec2f) -> f32 {
     return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453);
 }
 
-// state.x = 1 alive, 0 dead
-
 fn toCellStart(s: i32) -> vec2i {
     return (currentPixel / s) * s - currentPixel;
 }
 
-fn init(uv: vec2f, seed: f32, cellSize: u32) -> vec4f {
+fn init(uv: vec2f, seed: f32, cellSize: u32, speed: f32) -> vec4f {
     let s = i32(max(cellSize, 1u));
     var alive = hash(vec2f(currentPixel / s)) > 0.7; // unwired: use hash
     if (isConnected(0u)) {
@@ -25,7 +23,7 @@ fn init(uv: vec2f, seed: f32, cellSize: u32) -> vec4f {
     return vec4f(select(0.0, 1.0, alive), 0.0, 0.0, 1.0);
 }
 
-fn step(uv: vec2f, seed: f32, cellSize: u32, state: vec4f) -> vec4f {
+fn step(uv: vec2f, seed: f32, cellSize: u32, speed: f32, state: vec4f) -> vec4f {
     let s = i32(max(cellSize, 1u));
     let start = toCellStart(s);
     var neighbors = 0.0;

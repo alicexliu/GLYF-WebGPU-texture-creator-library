@@ -27,6 +27,7 @@ import oneMinusWGSL from "../node_shaders/combine/one_minus.cs.wgsl?raw";
 import gradientWGSL from "../node_shaders/generate/gradient.cs.wgsl?raw";
 import clampWGSL from "../node_shaders/combine/clamp.cs.wgsl?raw";
 import cellAutomataWGSL from "../node_shaders/simulation/cellautomata.cs.wgsl?raw";
+import cyclicCAWGSL from "../node_shaders/simulation/cyclic_ca.cs.wgsl?raw";
 import { nodeDefinitions, NodeType } from "../../definitions";
 
 export const nodeWGSL = {
@@ -56,6 +57,7 @@ export const nodeWGSL = {
     [NodeType.Gradient]: {name: "gradient", source: gradientWGSL},
     [NodeType.Clamp]: {name: "clamp", source: clampWGSL},
     [NodeType.CellAutomata]: {name: "cell_automata", source: cellAutomataWGSL},
+    [NodeType.CyclicCA]: {name: "cyclic_ca", source: cyclicCAWGSL},
 };
 
 // dfs node visit helper for tarjan's

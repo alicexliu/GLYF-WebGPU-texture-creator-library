@@ -65,7 +65,8 @@ export enum NodeType {
     OneMinus = 26,
     Gradient = 27,
     Clamp = 25,
-    CellAutomata = 28
+    CellAutomata = 28,
+    CyclicCA = 29
 }
 
 export interface NodeDefinition {
@@ -449,6 +450,22 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
         parameters: [
             { name: "seed", type: dataTypes.FLOAT32, socket: true, default: 0.0 },
             { name: "cellSize", type: dataTypes.UINT32, default: 4 },
+            { name: "speed", type: dataTypes.FLOAT32, default: 10 },
+        ],
+        outputs: [
+            { name: "out", type: dataTypes.FLOAT32 }
+        ],
+        simulation: true,
+    },
+    [NodeType.CyclicCA]: {
+        typeId: NodeType.CyclicCA,
+        name: "Cyclic Automata",
+        parameters: [
+            { name: "seed", type: dataTypes.FLOAT32, socket: true, default: 0.0 },
+            { name: "states", type: dataTypes.UINT32, default: 14 },
+            { name: "threshold", type: dataTypes.UINT32, default: 1 },
+            { name: "cellSize", type: dataTypes.UINT32, default: 4 },
+            { name: "speed", type: dataTypes.FLOAT32, default: 10 },
         ],
         outputs: [
             { name: "out", type: dataTypes.FLOAT32 }
