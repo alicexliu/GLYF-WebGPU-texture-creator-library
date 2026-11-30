@@ -1,12 +1,13 @@
 @group(0) @binding(0) var tex: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
+@group(0) @binding(3) var normalTex: texture_2d<f32>;
 
 struct SphereParams {
     center: vec2f,
     radius: f32,
     padding: f32,
     rotation: vec2f,
-    rotationPadding: vec2f
+    normalParams: vec2f
 };
 
 @group(0) @binding(2) var<uniform> sphere: SphereParams;
@@ -47,7 +48,37 @@ fn main(in: FragmentInput) -> @location(0) vec4f {
     );
     let color = textureSample(tex, samp, texUV);
     let lightDirection = normalize(vec3f(-0.4, 0.6, 0.7));
-    let lighting = 0.25 + 0.75 * max(dot(normal, lightDirection), 0.0);
+    var shadingNormal = normal;
+    if (sphere.normalParams.x > 0.5) {
+        let encodedNormal = textureSample(normalTex, samp, texUV).rgb * 2.0 - vec3f(1.0);
+        var tangent = vec3f(1.0, 0.0, 0.0);
+        let tangentLength = length(objectNormal.xz);
+        if (tangentLength > 0.00001) {
+            tangent = vec3f(-objectNormal.z, 0.0, objectNormal.x) / tangentLength;
+        }
+        let bitangent = normalize(cross(tangent, objectNormal));
+        let mappedObjectNormal = normalize(
+            tangent * encodedNormal.x +
+            bitangent * encodedNormal.y +
+            objectNormal * encodedNormal.z
+        );
+        let blendedObjectNormal = normalize(mix(
+            objectNormal,
+            mappedObjectNormal,
+            clamp(sphere.normalParams.y, 0.0, 1.0)
+        ));
+        let afterYaw = vec3f(
+            yawCos * blendedObjectNormal.x + yawSin * blendedObjectNormal.z,
+            blendedObjectNormal.y,
+            -yawSin * blendedObjectNormal.x + yawCos * blendedObjectNormal.z
+        );
+        shadingNormal = vec3f(
+            afterYaw.x,
+            pitchCos * afterYaw.y - pitchSin * afterYaw.z,
+            pitchSin * afterYaw.y + pitchCos * afterYaw.z
+        );
+    }
+    let lighting = 0.25 + 0.75 * max(dot(shadingNormal, lightDirection), 0.0);
 
     return vec4f(color.rgb * lighting, color.a);
 }

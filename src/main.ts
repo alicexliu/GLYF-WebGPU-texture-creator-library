@@ -68,7 +68,12 @@ const gui = new GUI();
 const stage = new Stage(scene, camera, stats);
 
 var renderer: Renderer | undefined;
-const renderModes = { texture: 'Default texture', sphere: 'Sphere' };
+const renderModes = {
+    texture: 'Default texture',
+    sphere: 'Sphere',
+    normal: 'Normal map',
+    normalSphere: 'Normal mapped sphere',
+};
 const renderMode = { mode: renderModes.texture };
 const renderModeController = gui.add(renderMode, 'mode', renderModes);
 const spherePosition = { x: 0.5, y: 0.5, radius: 1, yaw: 0, pitch: 0 };
@@ -81,13 +86,20 @@ function setRenderer(mode: string = renderMode.mode) {
     if (!texture) {
         throw new Error("Missing albedo output from graph execution");
     }
+    const normalTexture = execution.outputs.get("normal");
+    if (!normalTexture) {
+        throw new Error("Missing normal output from graph execution");
+    }
 
+    const spherePreview = mode === renderModes.sphere || mode === renderModes.normalSphere;
     renderer = new TextureRenderer(
         stage,
-        texture,
+        mode === renderModes.normal ? normalTexture : texture,
         execution,
-        mode === renderModes.sphere,
-        spherePosition
+        normalTexture,
+        spherePreview,
+        spherePosition,
+        mode === renderModes.normalSphere
     );
 }
 

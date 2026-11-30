@@ -45,8 +45,10 @@
             stage: Stage,
             texture: GPUTexture,
             execution: GraphExecution,
+            normalTexture: GPUTexture,
             spherePreview = false,
-            private readonly spherePosition = { x: 0.5, y: 0.5, radius: 1, yaw: 0, pitch: 0 }
+            private readonly spherePosition = { x: 0.5, y: 0.5, radius: 1, yaw: 0, pitch: 0 },
+            private readonly normalPreview = false
         ) {
             super(stage);
             this.execution = execution;
@@ -141,6 +143,11 @@
                     visibility: GPUShaderStage.FRAGMENT,
                     buffer: { type: "uniform" }
                 });
+                renderBindings.push({
+                    binding: 3,
+                    visibility: GPUShaderStage.FRAGMENT,
+                    texture: { sampleType: "float" }
+                });
             }
             this.renderBindGroupLayout = renderer.device.createBindGroupLayout({ entries: renderBindings });
             const renderEntries: GPUBindGroupEntry[] = [
@@ -149,6 +156,7 @@
             ];
             if (this.sphereParamsBuffer) {
                 renderEntries.push({ binding: 2, resource: { buffer: this.sphereParamsBuffer } });
+                renderEntries.push({ binding: 3, resource: normalTexture.createView() });
             }
             this.renderBindGroup = renderer.device.createBindGroup({
                 layout: this.renderBindGroupLayout,
@@ -210,7 +218,8 @@
                 0,
                 new Float32Array([
                     this.spherePosition.x, this.spherePosition.y, this.spherePosition.radius, 0,
-                    this.spherePosition.yaw, this.spherePosition.pitch, 0, 0
+                    this.spherePosition.yaw, this.spherePosition.pitch,
+                    this.normalPreview ? 1 : 0, this.normalPreview ? 1 : 0
                 ])
             );
         }
