@@ -46,8 +46,10 @@ export class GraphExecution {
         private readonly device: GPUDevice,
         public readonly width: number,
         public readonly height: number,
+        private readonly enablePreviews: boolean,
         initialTime: number
     ) {
+        this.currentTime = initialTime;
         this.default = this.createTexture(width, height);
         this.timeBuffer = this.device.createBuffer({
             size: 4,//f32
@@ -64,6 +66,7 @@ export class GraphExecution {
         graph: Graph,
         width = 512,
         height = 512,
+        enablePreviews = true,
         initialTime = 0
     ): Promise<GraphExecution> {
         if (
@@ -80,7 +83,7 @@ export class GraphExecution {
                 nodeIds.add(node.id);
             }
 
-            const execution = new GraphExecution(device, width, height, initialTime);
+            const execution = new GraphExecution(device, width, height, initialTime, enablePreviews);
 
             try {
                 await execution.run(graph);
@@ -253,7 +256,9 @@ export class GraphExecution {
                     }
                     this.outputs.set(nDefn.parameters[i].name, texture);
                 }
-                this.nodePreviews.set(node.id, this.outputs.get("albedo")!);
+                if (this.enablePreviews) {
+                    this.nodePreviews.set(node.id, this.outputs.get("albedo")!);
+                }
                 continue;
             }
             const def = nodeDefinitions[node.typeId];
@@ -267,16 +272,19 @@ export class GraphExecution {
             if (isUniform) {
                 const val = evaluateUniformNode(node, this.uniformNodes, this.currentTime);
                 this.uniformNodes.set(node.id, val);
-                const previewRecordId = -(node.id + 3);
-                const previewTexture = await this.encodeNode(
-                    NodeType.Color,
-                    [this.getPreviewValue(node.id)],
-                    new Map<number, GPUTexture>(),
-                    encoder,
-                    previewRecordId
-                );
-                this.previewRecordIds.set(node.id, previewRecordId);
-                this.nodePreviews.set(node.id, previewTexture);
+
+                if (this.enablePreviews) {
+                    const previewRecordId = -(node.id + 3);
+                    const previewTexture = await this.encodeNode(
+                        NodeType.Color,
+                        [this.getPreviewValue(node.id)],
+                        new Map<number, GPUTexture>(),
+                        encoder,
+                        previewRecordId
+                    );
+                    this.previewRecordIds.set(node.id, previewRecordId);
+                    this.nodePreviews.set(node.id, previewTexture);
+                }
                 continue;
             }
             
@@ -317,11 +325,39 @@ export class GraphExecution {
                     ? def.outputs.map(() => texture)
                     : [texture]
             );
-            this.nodePreviews.set(node.id, texture);
+
+            if (this.enablePreviews) {
+                this.nodePreviews.set(node.id, texture);
+            }
         }
 
         this.device.queue.submit([encoder.finish()]);
         await this.device.queue.onSubmittedWorkDone();
+
+        // save memory on static materials by deleting of intermediate textures 
+        if (!this.enablePreviews && this.plan.timeDependentNodes.size === 0) {
+            const keepTextures = new Set(this.outputs.values());
+            const keptList: GPUTexture[] = [];
+
+            for (const tex of this.allocatedTextures) {
+                if (keepTextures.has(tex)) {
+                    keptList.push(tex);
+                } else {
+                    tex.destroy(); 
+                }
+            }
+
+            this.allocatedTextures.length = 0;
+            this.allocatedTextures.push(...keptList);
+
+            // free uniform buffers and bindGroups holding references to destroyed textures
+            for (const buf of this.buffers) {
+                buf.destroy();
+            }
+            this.buffers.length = 0;
+            this.nodeRecords.clear();
+            this.textures.clear();
+        }
 
         this.lastDispatchCount = this.nodeRecords.size;
         this.cachedNodes = selectStaticNodes(this.plan);
@@ -369,13 +405,16 @@ export class GraphExecution {
                 this.uniformNodes.set(
                     node.id, evaluateUniformNode(node, this.uniformNodes, time)
                 );
-                this.encodePreparedNode(
-                    encoder,
-                    this.previewRecordIds.get(node.id)!,
-                    NodeType.Color,
-                    [this.getPreviewValue(node.id)],
-                    new Map()
-                );
+                
+                if (this.enablePreviews) {
+                    this.encodePreparedNode(
+                        encoder,
+                        this.previewRecordIds.get(node.id)!,
+                        NodeType.Color,
+                        [this.getPreviewValue(node.id)],
+                        new Map()
+                    );
+                }
             } else {
                 const inputs = getInputs(node, this.textures, this.uniformNodes);
                 const values = getValues(node, inputs, this.uniformNodes);

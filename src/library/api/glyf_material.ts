@@ -11,7 +11,7 @@ type PendingGeneration = {
 };
 
 // TODO: keep track of bytes for memory limit
-// TODO: edit graph_execution to not always run node previews
+// TODO: make GraphExecution.pipelines static across instances
 export class GlyfMaterial {
     private readonly device: GPUDevice;
     private readonly graph: Graph;
@@ -118,6 +118,7 @@ export class GlyfMaterial {
                 this.graph,
                 pending.width,
                 pending.height,
+                false,
                 this.currTime
             );
         } catch (error) {

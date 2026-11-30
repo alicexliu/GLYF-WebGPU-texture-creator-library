@@ -8,9 +8,9 @@ export class GlyfManager {
 
     // all materials managed by this manager
     private materials: Set<GlyfMaterial> = new Set<GlyfMaterial>();
-=
+
     // maps materials to their object positions
-    private consumers: Map<GlyfMaterial, Set<[number, number, number]>> = new Map<GlyfMaterial, Set<[number, number, number]>>;
+    private consumers: Map<GlyfMaterial, Set<[number, number, number]>> = new Map<GlyfMaterial, Set<[number, number, number]>>();
 
     readonly lodLevels: readonly GlyfLOD[];
     private memoryLimit: number;
@@ -98,7 +98,7 @@ export class GlyfManager {
             const levels = material.lodLevels;
             let level = levels.length - 1;
             for (let i = 0; i < level; ++i) {
-                if (minDistance <= (this.lodLevels[i].maxDistance ?? Infinity)) {
+                if (minDistance <= (levels[i].maxDistance ?? Infinity)) {
                     level = i;
                     break;
                 }
@@ -112,7 +112,7 @@ export class GlyfManager {
     }
 
     // updates all GylfMaterials
-    async update(
+    update(
         timeSeconds: number, 
         cameraPos?: [number, number, number],
         encoder?: GPUCommandEncoder
