@@ -13,7 +13,7 @@ import { Rete2Graph } from "./import_export";
 import { NodePreview } from "./node_preview";
 
 // custom nodes 
-import { getControlLabel, graphEditNode, ToggleControl } from "./graph_edit_node";
+import { getControlLabel, graphEditNode, ToggleControl, SimControl } from "./graph_edit_node";
 import { NodeType } from "../definitions";
 
 import type { Graph, GraphNode, GraphConnection } from "../library/graph_types";
@@ -176,6 +176,33 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
             ),
             control: ({ payload }) => {
                 const label = getControlLabel(payload);
+
+                // sim
+                if (payload instanceof SimControl) {
+                    return ({ data }) => createElement(
+                        "div",
+                        { className: "rete-parameter-control" }, 
+                        // reset button 
+                        createElement("button", {
+                            type: "button",
+                            onPointerDown: event => event.stopPropagation(),
+                            onClick: event => {
+                                event.stopPropagation();
+                                graphEditNode.onSimCommand(data.nodeId, "reset");
+                            },
+                        }, "Reset"), 
+                        // toggle button
+                        createElement("button", {
+                            type: "button",
+                            onPointerDown: event => event.stopPropagation(),
+                            onClick: event => {
+                                event.stopPropagation();
+                                data.paused = graphEditNode.onSimCommand(data.nodeId, "toggle");
+                                event.currentTarget.textContent = data.paused ? "Play" : "Stop";
+                            },
+                        }, data.paused ? "Play" : "Stop")
+                    );
+                }
                 if (payload instanceof ToggleControl) {
                     return ({ data }) => createElement(
                         "div",

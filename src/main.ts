@@ -8,6 +8,7 @@ import { setupLoaders, Scene } from './stage/scene';
 import { Camera } from './stage/camera';
 import { Stage } from './stage/stage';
 import { createEditor } from './node_editor/editor';
+import { graphEditNode } from './node_editor/graph_edit_node';
 import { Rete2Graph, setupPngExport } from './node_editor/import_export';
 import { Graph } from './library/graph_types';
 import { GraphExecution } from './library/parser/graph_execution';
@@ -143,6 +144,15 @@ await initWebGPU();
 // node graph setup
 let ready = false
 const editor = await createEditor(document.getElementById("rete")!, g => ready ? updateGraph(g) : undefined);
+graphEditNode.onSimCommand = (id, command) => {
+    if (!(execution instanceof GraphExecution)) return false;
+    if (command === "reset") {
+        execution.resetSim(id);
+        return false;
+    }
+    // else toggle 
+    return execution.toggleSim(id);
+};
 ready = true;
 await updateGraph(Rete2Graph(editor));
 setupPngExport(device, () => Rete2Graph(editor));

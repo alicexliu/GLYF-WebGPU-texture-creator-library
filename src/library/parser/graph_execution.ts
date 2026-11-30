@@ -17,6 +17,7 @@ interface SimulationState {
         statesTex: [GPUTexture, GPUTexture];
         current: 0 | 1;
         needsInit: boolean;
+        paused: boolean;
 }
 
 
@@ -362,7 +363,7 @@ export class GraphExecution {
 
         // add to sim records 
         if (nodeID !== undefined) {
-            this.simNodesRecords.set(nodeID, {initPipeline, stepPipeline, initBindGroup, stepBindGroups, paramBuffer, outputTex, statesTex, current: 0, needsInit: false});
+            this.simNodesRecords.set(nodeID, {initPipeline, stepPipeline, initBindGroup, stepBindGroups, paramBuffer, outputTex, statesTex, current: 0, needsInit: false, paused: false});
         }
 
         // encode/initialize texture with initial state (compute pass with init?)
@@ -557,12 +558,15 @@ export class GraphExecution {
 
             } 
 
-            
             const inputs = getInputs(node, this.textures, this.uniformNodes);
             const values = getValues(node, inputs, this.uniformNodes);
             const sim = this.simNodesRecords.get(node.id);
             // SIM
+            
             if (sim) {
+                if (sim.paused && !sim.needsInit) { 
+                    continue; // no update needed 
+                }
                 // params 
                 const def = nodeDefinitions[node.typeId];
                 const connected: boolean[] = [];
@@ -591,7 +595,7 @@ export class GraphExecution {
                 pass.end();
                 // copy from current == output tex
                 encoder.copyTextureToTexture({ texture: sim.statesTex[sim.current] }, { texture: sim.outputTex }, [this.width, this.height]);
-            } 
+            }
             // GPU 
             else {
                 
@@ -641,6 +645,22 @@ export class GraphExecution {
             throw new Error(`Missing preview output for node ${nodeId}`);
         }
         return value;
+    }
+    
+    resetSim(id: number): void {
+        const sim = this.simNodesRecords.get(id);
+        if (!sim) return;
+        sim.needsInit = true;
+        for (const n of getAffectedNodes(this.plan, [id])) {
+            this.validResults.delete(n);
+        }
+    }
+
+    toggleSim(id: number): boolean {
+        const sim = this.simNodesRecords.get(id);
+        if (!sim) return false;
+        sim.paused = !sim.paused;
+        return sim.paused;
     }
 
     // helper to set cache set
