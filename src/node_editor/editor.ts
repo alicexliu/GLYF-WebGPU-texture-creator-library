@@ -13,7 +13,7 @@ import { Rete2Graph } from "./import_export";
 import { NodePreview } from "./node_preview";
 
 // custom nodes 
-import { getControlLabel, graphEditNode, ToggleControl } from "./graph_edit_node";
+import { ColorPickerControl, getControlLabel, graphEditNode, ToggleControl } from "./graph_edit_node";
 import { NodeType } from "../definitions";
 
 import type { Graph, GraphNode, GraphConnection } from "../library/graph_types";
@@ -134,6 +134,55 @@ function SearchableContextMenu(props: {
     );
 }
 
+function colorToHex(value: number[]) {
+    return "#" + value.slice(0, 3)
+        .map(channel => Math.round(Math.min(1, Math.max(0, channel)) * 255)
+            .toString(16).padStart(2, "0"))
+        .join("");
+}
+
+function ColorPickerView({ control, label }: { control: ColorPickerControl; label: string | undefined }) {
+    const [pickerValue, setPickerValue] = useState(colorToHex(control.value));
+    const [textValue, setTextValue] = useState(pickerValue);
+
+    const updateColor = (hex: string) => {
+        control.setColor(hex);
+        setPickerValue(hex);
+        setTextValue(hex);
+    };
+
+    return createElement(
+        "div",
+        { className: "rete-color-inputs" },
+        createElement("input", {
+            type: "color",
+            className: "rete-color-picker",
+            value: pickerValue,
+            "aria-label": label ?? "Color",
+            onPointerDown: (event: ReactPointerEvent<HTMLInputElement>) => event.stopPropagation(),
+            onChange: (event: React.ChangeEvent<HTMLInputElement>) => updateColor(event.currentTarget.value),
+        }),
+        createElement("input", {
+            type: "text",
+            className: "rete-color-hex",
+            value: textValue,
+            placeholder: "#RRGGBB",
+            maxLength: 7,
+            spellCheck: false,
+            "aria-label": `${label ?? "Color"} hex value`,
+            onPointerDown: (event: ReactPointerEvent<HTMLInputElement>) => event.stopPropagation(),
+            onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                const value = event.currentTarget.value;
+                setTextValue(value);
+                if (/^#?[0-9a-f]{6}$/i.test(value)) {
+                    updateColor(value.startsWith("#") ? value : `#${value}`);
+                }
+            },
+            onBlur: () => setTextValue(pickerValue),
+        })
+    );
+}
+
 // editor ---------
     type Schemes = GetSchemes<
     // ClassicPreset.Node, 
@@ -193,6 +242,14 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
                                 event.currentTarget.setAttribute("aria-pressed", String(data.value));
                             },
                         }, data.value ? "cos" : "sin")
+                    );
+                }
+                if (payload instanceof ColorPickerControl) {
+                    return () => createElement(
+                        "div",
+                        { className: "rete-parameter-control" },
+                        createElement("span", { className: "rete-parameter-label" }, label),
+                        createElement(ColorPickerView, { control: payload, label })
                     );
                 }
                 if (!label || !(payload instanceof ClassicPreset.InputControl)) return null;
@@ -298,6 +355,9 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
     await editor.addNode(color);
     await editor.addNode(invert);
     await editor.addNode(output);
+    await area.translate(color.id, { x: 0, y: 0 });
+    await area.translate(invert.id, { x: 300, y: 0 });
+    await area.translate(output.id, { x: 600, y: 0 });
 
     await editor.addConnection(new ClassicPreset.Connection(color, "out", invert, "in"));
     await editor.addConnection(new ClassicPreset.Connection(invert, "out", output, "albedo"));

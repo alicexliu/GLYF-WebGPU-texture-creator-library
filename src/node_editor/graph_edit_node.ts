@@ -22,6 +22,29 @@ export class ToggleControl extends ClassicPreset.Control {
     }
 }
 
+export class ColorPickerControl extends ClassicPreset.Control {
+    value: number[];
+
+    constructor(initial: number[], private readonly change: (value: number[]) => void) {
+        super();
+        this.value = [...initial];
+    }
+
+    setColor(hex: string) {
+        if (!/^#[\da-f]{6}$/i.test(hex)) {
+            throw new Error(`Invalid color picker value: ${hex}`);
+        }
+
+        this.value = [
+            Number.parseInt(hex.slice(1, 3), 16) / 255,
+            Number.parseInt(hex.slice(3, 5), 16) / 255,
+            Number.parseInt(hex.slice(5, 7), 16) / 255,
+            this.value[3],
+        ];
+        this.change(this.value);
+    }
+}
+
 export function getControlLabel(control: ClassicPreset.Control) {
     return controlLabels.get(control);
 }
@@ -81,6 +104,12 @@ export class graphEditNode extends ClassicPreset.Node {
                         throw new Error(`${def.name}.${param.name}: toggle value must be numeric`);
                     }
                     control = new ToggleControl(parameterValue, value => update(i, value));
+                } else if (this.typeId === NodeType.Color && param.name === "color") {
+                    if (!Array.isArray(parameterValue) || parameterValue.length !== 4 ||
+                        !parameterValue.every(Number.isFinite)) {
+                        throw new Error(`${def.name}.${param.name}: color value must be a vec4`);
+                    }
+                    control = new ColorPickerControl(parameterValue, value => update(i, value));
                 } else {
                     control = this.makeControl(i, param.type.type);
                 }
