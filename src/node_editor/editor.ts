@@ -262,7 +262,6 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
                 {
                     className: "rete-node-with-preview",
                     "data-selected": data.selected ? "true" : "false",
-                    "data-simulation": nodeDefinitions[payload.typeId].simulation ? "true" : "false",
                 },
                 createElement(
                     Presets.classic.Node,
@@ -281,7 +280,7 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
                 ),
                 createElement(NodePreview, {
                     nodeId: Number(payload.id),
-                    showToggle: !nodeDefinitions[payload.typeId].simulation,
+                    showToggle: true,
                 })
             ),
             control: ({ payload }) => {

@@ -308,10 +308,6 @@ html, body {
     padding-bottom: 0;
 }
 
-.rete-node-with-preview[data-simulation="true"] > div:first-child {
-    border-radius: 10px;
-}
-
 .rete-node-preview-container {
     display: flex;
     width: 100%;
