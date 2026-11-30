@@ -14,6 +14,7 @@ export const DEFAULT_LOD_LEVELS: GlyfLOD[] = [
 export type GlyfLoadOptions = {
     lodLevels?: readonly GlyfLOD[];
     initialLod?: number;
+    updateRate?: number;
 };
 
 export enum GlyfOutput {

@@ -1,6 +1,4 @@
-import { GlyfManager, parseGlyf } from "../../src/library";
-import type { GlyfMaterial } from "../../src/library/api/glyf_material";
-import { GlyfOutput } from "../../src/library/api/types";
+import { GlyfManager, GlyfMaterial, GlyfOutput, parseGlyf  } from "../../src/library";
 import { createGpuTimer, percentile, sampleFrames, warmupFrames } from "./benchmark";
 import { bindMaterial, createScene, drawScene, setCamera, setTextureRegion } from "./scene";
 import { hash, type Position } from "./simulation";
@@ -199,9 +197,9 @@ function readScene() {
     let bytes = 0;
     let dispatches = 0;
     for (const material of materials) {
-        const execution = material.getExecution()!;
-        bytes += execution.allocatedImageBytes;
-        dispatches += execution.lastDispatchCount;
+        const stats = material.getStats()!;
+        bytes += stats.allocatedImageBytes;
+        dispatches += stats.lastDispatchCount;
     }
     return { bytes, dispatches };
 }
@@ -284,11 +282,13 @@ async function runMode(
         const eye = moveCamera(stop.distance);
         if (mode.lod) {
             status.textContent = `Updating LODs at the ${stop.name} camera position`;
-            const previous = materials.map(material => material.getExecution());
+            const previous = materials.map(material => material.getView(GlyfOutput.Albedo));
             const start = performance.now();
             await manager.updateLods(eye);
             const duration = performance.now() - start;
-            const swaps = materials.filter((material, i) => material.getExecution() !== previous[i]).length;
+            const swaps = materials.filter(
+                (material, i) => material.getView(GlyfOutput.Albedo) !== previous[i]
+            ).length;
             if (swaps) {
                 lodSwaps += swaps;
                 longestLodBatch = Math.max(longestLodBatch ?? 0, duration);
@@ -306,7 +306,7 @@ async function runMode(
             submitFrame(frame++, sample >= 0 ? sample : undefined, playback);
             if (!pngs && sample >= 0) {
                 for (const material of materials) {
-                    totalDispatches += material.getExecution()!.lastDispatchCount;
+                    totalDispatches += material.getStats()!.lastDispatchCount;
                 }
             }
             if (!pngs && (i === warmupFrames || i === warmupFrames + sampleFrames - 1)) showLive();

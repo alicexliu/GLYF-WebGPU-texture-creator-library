@@ -1,7 +1,5 @@
 import { NodeType } from '../src/definitions';
-import { GraphExecution } from '../src/library/parser/graph_execution';
-import { parseGlyf } from '../src/library/parser/glyf_parser';
-import { selectCacheNodes, type CacheCandidateNode } from '../src/library/parser/node_cost';
+import { GlyfManager, GlyfOutput, parseGlyf, type GlyfMaterial } from '../src/library';
 import vertexCode from '../src/shaders/fullscreen.vs.wgsl?raw';
 import fragmentCode from '../src/shaders/sphere_display.fs.wgsl?raw';
 
@@ -20,7 +18,7 @@ const presets = [
 ];
 
 type Planet = {
-    execution: GraphExecution;
+    material: GlyfMaterial;
     rate: number;
     bindGroup: GPUBindGroup;
     cached: HTMLParagraphElement;
@@ -37,28 +35,19 @@ let sphereParams: GPUBuffer;
 let planets: Planet[] = [];
 let started = 0;
 let loading = false;
+let manager: GlyfManager | undefined;
 
 // decide which nodes to cache with the space all three planets share
 function applyBudget(): void {
-    const candidates = new Map<GraphExecution, CacheCandidateNode[]>();
-    const updateRates = new Map<GraphExecution, number>();
-
-    for (const { execution, rate } of planets) {
-        candidates.set(execution, execution.getCachableNodes());
-        updateRates.set(execution, rate);
-    }
-
-    const selected = selectCacheNodes(candidates, budget.valueAsNumber * 1024 * 1024, updateRates);
+    manager?.setMaxCacheSize(budget.valueAsNumber * 1024 * 1024);
 
     for (const planet of planets) {
-        const ids = selected.get(planet.execution)!;
-        planet.execution.setCachedNodes(ids);
-
-        const names = planet.execution.getNodeCosts()
-            .filter(node => ids.has(node.id))
-            .map(node => `${node.name} (${node.warmTime!.toFixed(3)} ms)`);
-
-        planet.cached.textContent = `Cached (${ids.size}): ${names.join(", ") || "—"}`;
+        const nodes = planet.material.getCachedNodes();
+        const names = nodes.map(
+            ({ name, warmTime }) => (warmTime === undefined || warmTime === null) 
+            ? name : `${name} (${warmTime.toFixed(3)} ms)`
+        );
+        planet.cached.textContent = `Cached (${nodes.length}): ${names.join(", ") || "—"}`;
     }
 
     budgetValue.value = `${budget.value} MB`;
@@ -77,6 +66,7 @@ async function loadPlanets(): Promise<void> {
 
     const next: Planet[] = [];
     const nextCards = document.createDocumentFragment();
+    const nextManager = new GlyfManager(device);
 
     try {
         const source = parseGlyf(await file.arrayBuffer());
@@ -89,11 +79,15 @@ async function loadPlanets(): Promise<void> {
                 palette.parameters.splice(1, 3, ...preset.colors);
             }
 
-            const execution = await GraphExecution.create(device, graph, resolution, resolution);
+            const material = await nextManager.load(
+                graph, 
+                { lodLevels: [{ width: resolution, height: resolution }], 
+                updateRate: preset.rate }
+            );
             const bindGroup = device.createBindGroup({
                 layout: pipeline.getBindGroupLayout(0),
                 entries: [
-                    { binding: 0, resource: execution.outputs.get("albedo")!.createView() },
+                    { binding: 0, resource: material.getView(GlyfOutput.Albedo)! },
                     { binding: 1, resource: sampler },
                     { binding: 2, resource: { buffer: sphereParams } },
                 ],
@@ -110,22 +104,21 @@ async function loadPlanets(): Promise<void> {
             nextCards.append(card);
 
             next.push({
-                execution, rate: preset.rate, bindGroup, cached, dispatches,
+                material, rate: preset.rate, bindGroup, cached, dispatches,
                 tick: -1, lastDispatches: -1,
             });
         }
 
-        for (const planet of planets) {
-            planet.execution.destroy();
-        }
-
+        // cleanup old
+        manager?.destroy();
+        manager = nextManager;
         planets = next;
         cards.replaceChildren(nextCards);
         started = performance.now();
         applyBudget();
         status.textContent = file.name;
     } catch (error) {
-        for (const planet of next) planet.execution.destroy();
+        nextManager.destroy();
         console.error(error);
         status.textContent = "Error loading texture";
     } finally {
@@ -167,9 +160,9 @@ function draw(now: number): void {
         }
 
         planet.tick = tick;
-        planet.execution.updateTime(encoder, tick / planet.rate);
+        planet.material.updateTime(encoder, tick / planet.rate);
 
-        const count = planet.execution.lastDispatchCount;
+        const count = planet.material.getStats().lastDispatchCount;
         if (count !== planet.lastDispatches) {
             planet.lastDispatches = count;
             planet.dispatches.textContent = `${count} GPU dispatches on the last texture update`;

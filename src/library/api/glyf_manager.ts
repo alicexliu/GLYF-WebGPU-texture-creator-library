@@ -18,6 +18,7 @@ export class GlyfManager {
     private memoryLimit: number;
     private cacheMaxSize?: number;
     private timeSeconds: number = 0;
+    private readonly updateRates = new Map<GlyfMaterial, number>(); // frequency in Hz for the update of each texture
 
     constructor(device: GPUDevice, lodLevels?: readonly GlyfLOD[], memoryLimit?: number) {
         this.device = device;
@@ -46,6 +47,10 @@ export class GlyfManager {
         const material = new GlyfMaterial(this.device, graph, lodLevels);
         await material.setLod(initialLod);
         this.materials.add(material);
+
+        if (options?.updateRate !== undefined) {
+            this.updateRates.set(material, options.updateRate);
+        }
         
         // also updated the shared cache when updating lod
         material.onChange(this.applyCacheSize.bind(this));
@@ -169,14 +174,19 @@ export class GlyfManager {
         if (this.cacheMaxSize === undefined) return;
 
         const executions: GraphExecution[] = [];
+        const updateRates = new Map<GraphExecution, number>();
         for (const material of this.materials) {
             const execution = material.getExecution();
             if (execution) {
                 executions.push(execution);
+                const currUpdateRate = this.updateRates.get(material);
+                if (currUpdateRate !== undefined) {
+                    updateRates.set(execution, currUpdateRate);
+                }
             }
         }
 
-        applyMaxCacheSize(executions, this.cacheMaxSize);
+        applyMaxCacheSize(executions, this.cacheMaxSize, updateRates);
     }
 
     setMaxCacheSize(sizeInBytes: number) {
@@ -194,5 +204,6 @@ export class GlyfManager {
         }
         this.materials.clear();
         this.consumers.clear();
+        this.updateRates.clear();
     }
 }

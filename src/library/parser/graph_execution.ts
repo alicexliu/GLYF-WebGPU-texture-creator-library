@@ -538,6 +538,11 @@ export class GraphExecution {
         }
     }
 
+    // helper for api
+    getCachedNodeCosts() {
+        return this.getNodeCosts().filter(node => this.cachedNodes.has(node.id));
+    }
+
     // Applies parameter edits, or returns false when a rebuild is required
     updateGraph(graph: Graph): boolean {
         const previous = this.plan.graph;

@@ -186,6 +186,19 @@ export class GlyfMaterial {
         return this.execution;
     }
 
+    getStats() {
+        return {
+            allocatedImageBytes: this.execution?.allocatedImageBytes ?? 0,
+            lastDispatchCount: this.execution?.lastDispatchCount ?? 0
+        };
+    }
+
+    getCachedNodes() {
+        return (
+            this.execution?.getCachedNodeCosts() ?? []).map(({ name, warmTime }) => ({ name, warmTime })
+        );
+    }
+
     destroy() {
         if (this.destroyed) {
             return;
