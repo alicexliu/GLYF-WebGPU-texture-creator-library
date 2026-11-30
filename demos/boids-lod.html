@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Boids LOD benchmark</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { max-width: 1100px; margin: 1rem auto; padding: 0 1rem; font: 14px system-ui, sans-serif; }
+      h1 { font-size: 1.3rem; }
+      p { margin: .5rem 0; }
+      header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+      input { vertical-align: middle; }
+      canvas { display: block; width: 100%; height: auto; }
+      .results { overflow-x: auto; }
+      table { border-collapse: collapse; font-variant-numeric: tabular-nums; width: 100%; }
+      th, td { padding: .3rem .5rem; border-bottom: 1px solid GrayText; text-align: right; }
+      th:first-child { text-align: left; }
+      tr.active th { text-decoration: underline; }
+    </style>
+  </head>
+  <body>
+    <h1>Boids LOD benchmark</h1>
+    <header>
+      <button id="benchmark" type="button" disabled>Run benchmark</button>
+      <label>Camera distance
+        <input id="distance" type="range" min="-50" max="22" step="1" value="-6" disabled>
+      </label>
+    </header>
+    <p id="status" role="status">Starting WebGPU</p>
+    <canvas width="1200" height="600" aria-label="Boids scattered through the scene with three animated textures"></canvas>
+    <p id="live">192 boids, 3 materials</p>
+    <p id="resolutions"></p>
+    <div class="results">
+      <table aria-label="Benchmark results">
+        <thead>
+          <tr>
+            <th scope="col">Mode</th>
+            <th scope="col" title="Median GPU time for texture updates">Texture p50 (ms)</th>
+            <th scope="col" title="95th percentile GPU time for texture updates">Texture p95 (ms)</th>
+            <th scope="col" title="Median GPU time for textures, boid simulation, and drawing">Frame p50 (ms)</th>
+            <th scope="col">Dispatches/update</th>
+            <th scope="col" title="Mean allocated bytes for active images">Images (MB)</th>
+            <th scope="col">Swaps</th>
+            <th scope="col" title="Longest batch of LOD swaps">Max LOD (ms)</th>
+            <th scope="col">File (KB)</th>
+            <th scope="col" title="GLYF parsing or PNG decoding after the file bytes are available">Read (ms)</th>
+            <th scope="col" title="Time from file bytes to the first usable GPU texture">Ready (ms)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr id="png"><th scope="row">PNG flipbooks</th><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          <tr id="fixed"><th scope="row" title="Fixed 256 px with caching off">Base GLYF</th><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          <tr id="lod"><th scope="row">GLYF + LOD</th><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          <tr id="cached"><th scope="row" title="12 MB cache">GLYF + LOD + cache</th><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <script type="module" src="./boids_lod/main.ts"></script>
+  </body>
+</html>
