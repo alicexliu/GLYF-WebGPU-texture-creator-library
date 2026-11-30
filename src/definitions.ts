@@ -448,6 +448,7 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
         name: "Cellular Automata",
         parameters: [
             { name: "seed", type: dataTypes.FLOAT32, socket: true, default: 0.0 },
+            { name: "cellSize", type: dataTypes.UINT32, default: 4 },
         ],
         outputs: [
             { name: "out", type: dataTypes.FLOAT32 }
