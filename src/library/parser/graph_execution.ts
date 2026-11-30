@@ -83,7 +83,7 @@ export class GraphExecution {
                 nodeIds.add(node.id);
             }
 
-            const execution = new GraphExecution(device, width, height, initialTime, enablePreviews);
+            const execution = new GraphExecution(device, width, height, enablePreviews, initialTime);
 
             try {
                 await execution.run(graph);
