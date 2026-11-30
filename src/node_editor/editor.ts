@@ -1,5 +1,5 @@
 import { NodeEditor, GetSchemes, ClassicPreset } from "rete";
-import { createElement, useRef, useState } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
 import type { HTMLProps, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { css } from "styled-components";
@@ -240,6 +240,54 @@ function SliderControlView({ control, label }: { control: SliderControl; label: 
     );
 }
 
+function NumericControlView({
+    control,
+    label,
+}: {
+    control: ClassicPreset.InputControl<"number", number>;
+    label: string | undefined;
+}) {
+    const [value, setValue] = useState(String(control.value ?? ""));
+
+    useEffect(() => {
+        setValue(String(control.value ?? ""));
+    }, [control.value]);
+
+    return createElement(
+        "div",
+        { className: "rete-parameter-control" },
+        createElement("span", { className: "rete-parameter-label" }, label),
+        createElement("input", {
+            type: "number",
+            className: "rete-number-input",
+            value,
+            readOnly: control.readonly,
+            "aria-label": label ?? "Value",
+            onPointerDown: (event: ReactPointerEvent<HTMLInputElement>) => event.stopPropagation(),
+            onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                const nextValue = event.currentTarget.value;
+                setValue(nextValue);
+                if (nextValue !== "" && Number.isFinite(Number(nextValue))) {
+                    control.setValue(Number(nextValue));
+                }
+            },
+            onKeyDown: event => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget.blur();
+            },
+            onBlur: () => setValue(String(control.value ?? "")),
+        })
+    );
+}
+
+function isNumericInputControl(
+    control: ClassicPreset.Control
+): control is ClassicPreset.InputControl<"number", number> {
+    return control instanceof ClassicPreset.InputControl && control.type === "number";
+}
+
 // editor ---------
     type Schemes = GetSchemes<
     // ClassicPreset.Node, 
@@ -345,6 +393,10 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
                         { className: "rete-parameter-control" },
                         createElement(SliderControlView, { control: payload, label })
                     );
+                }
+                if (isNumericInputControl(payload)) {
+                    const control = payload;
+                    return () => createElement(NumericControlView, { control, label });
                 }
                 if (!label || !(payload instanceof ClassicPreset.InputControl)) return null;
 
