@@ -21,7 +21,6 @@ export class GlyfMaterial {
     private views: Map<GlyfOutput, GPUTextureView> = new Map();
 
     private currTime = 0;
-    public readonly animated: boolean = false;
     public readonly simulated: boolean = false;
 
     public readonly lodLevels: readonly GlyfLOD[];
@@ -40,15 +39,11 @@ export class GlyfMaterial {
         this.device = device;
         this.graph = graph;
         this.lodLevels = lodLevels;
-        this.animated = this.isAnimated(graph);
         this.simulated = this.isSimulated(graph);
     }
 
-    isAnimated(graph: Graph) {
-        return graph.nodes.some((n) => {
-            const def = nodeDefinitions[n.typeId];
-            return n.typeId === NodeType.Time || Boolean(def?.useUTime);
-        });
+    isAnimated() {
+        return this.execution?.isAnimated ?? false;
     }
 
     isSimulated(graph: Graph) {

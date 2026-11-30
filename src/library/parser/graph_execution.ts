@@ -337,7 +337,7 @@ export class GraphExecution {
         await this.device.queue.onSubmittedWorkDone();
 
         // save memory on static materials by deleting of intermediate textures 
-        if (!this.enablePreviews && this.plan.timeDependentNodes.size === 0) {
+        if (!this.enablePreviews && !this.isAnimated) {
             const keepTextures = new Set(this.outputs.values());
             const keptList: GPUTexture[] = [];
 
@@ -743,5 +743,9 @@ export class GraphExecution {
             this.profileMs = performance.now() - started;
             this.isProfiling = false;
         }
+    }
+
+    get isAnimated(): boolean {
+        return this.plan.timeDependentNodes.has(this.plan.graph.outputNodeId);
     }
 }
