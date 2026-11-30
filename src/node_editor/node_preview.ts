@@ -1,10 +1,12 @@
-import { createElement, useEffect, useRef } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { displayFragSrc, fullscreenVertSrc } from "../shaders/shaders";
 
 const previewSize = 128;
 const previews = new Map<number, GPUTexture>();
 const canvases = new Map<number, Set<HTMLCanvasElement>>();
 const contexts = new WeakMap<HTMLCanvasElement, GPUCanvasContext>();
+const collapsedPreviewNodes = new Set<number>();
 
 let previewDevice: GPUDevice | undefined;
 let previewFormat: GPUTextureFormat | undefined;
@@ -126,6 +128,7 @@ export function registerNodePreview(nodeId: number, canvas: HTMLCanvasElement): 
 
 export function NodePreview({ nodeId }: { nodeId: number }) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
+    const [expanded, setExpanded] = useState(() => !collapsedPreviewNodes.has(nodeId));
 
     useEffect(() => {
         const canvas = canvasRef.current;
@@ -133,11 +136,54 @@ export function NodePreview({ nodeId }: { nodeId: number }) {
         return registerNodePreview(nodeId, canvas);
     }, [nodeId]);
 
-    return createElement("canvas", {
-        ref: canvasRef,
-        className: "rete-node-preview",
-        width: previewSize,
-        height: previewSize,
-        "aria-label": `Texture preview for node ${nodeId}`
-    });
+    return createElement(
+        "div",
+        {
+            className: "rete-node-preview-container",
+            "data-collapsed": String(!expanded),
+        },
+        createElement("canvas", {
+            id: `node-preview-${nodeId}`,
+            ref: canvasRef,
+            className: "rete-node-preview",
+            width: previewSize,
+            height: previewSize,
+            "aria-label": `Texture preview for node ${nodeId}`,
+        }),
+        createElement(
+            "button",
+            {
+                type: "button",
+                className: "rete-preview-toggle",
+                "aria-controls": `node-preview-${nodeId}`,
+                "aria-expanded": expanded,
+                "aria-label": `${expanded ? "Collapse" : "Expand"} preview for node ${nodeId}`,
+                title: `${expanded ? "Collapse" : "Expand"} preview`,
+                onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => event.stopPropagation(),
+                onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
+                    event.stopPropagation();
+                    setExpanded(value => {
+                        const next = !value;
+                        if (next) {
+                            collapsedPreviewNodes.delete(nodeId);
+                        } else {
+                            collapsedPreviewNodes.add(nodeId);
+                        }
+                        return next;
+                    });
+                },
+            },
+            createElement(
+                "svg",
+                {
+                    className: "rete-preview-toggle-icon",
+                    viewBox: "0 0 24 24",
+                    "aria-hidden": "true",
+                },
+                createElement("path", {
+                    d: expanded ? "M12 18V6m-6 6 6-6 6 6" : "M12 6v12m-6-6 6 6 6-6",
+                })
+            )
+        )
+    );
 }

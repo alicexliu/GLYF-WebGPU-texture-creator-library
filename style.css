@@ -273,6 +273,13 @@ html, body {
     padding-bottom: 0;
 }
 
+.rete-node-preview-container {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+}
+
 .rete-node-preview {
     display: block;
     box-sizing: border-box;
@@ -282,13 +289,65 @@ html, body {
     margin-top: 0;
     border: 2px solid #4e58bf;
     border-top: 0;
-    border-radius: 0 0 8px 8px;
+    border-bottom: 0;
     background: #1e1e1e;
     image-rendering: pixelated;
 }
 
-.rete-node-with-preview[data-selected="true"] .rete-node-preview {
+.rete-node-preview-container[data-collapsed="true"] .rete-node-preview {
+    display: none;
+}
+
+.rete-preview-toggle {
+    display: grid;
+    box-sizing: border-box;
+    width: 100%;
+    height: 26px;
+    place-items: center;
+    padding: 0;
+    border: 2px solid #4e58bf;
+    border-top: 0;
+    border-radius: 0 0 8px 8px;
+    background: linear-gradient(180deg, #2c3340, #222733);
+    color: #c8d7f0;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.rete-preview-toggle-icon {
+    display: block;
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2px;
+}
+
+.rete-node-preview-container[data-collapsed="true"] .rete-preview-toggle,
+.rete-node-preview[hidden] + .rete-preview-toggle {
+    border-top-width: 2px;
+}
+
+.rete-preview-toggle:hover {
+    background: #394456;
+    color: #fff;
+}
+
+.rete-preview-toggle:focus-visible {
+    z-index: 1;
+    outline: 2px solid #7aa7e8;
+    outline-offset: 1px;
+}
+
+.rete-node-with-preview[data-selected="true"] .rete-node-preview,
+.rete-node-with-preview[data-selected="true"] .rete-preview-toggle {
     border-color: #e3c000;
+}
+
+.rete-node-with-preview[data-selected="true"] .rete-preview-toggle {
+    color: #fff0a0;
 }
 
 .rete-node-preview[hidden] {
