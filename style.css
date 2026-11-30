@@ -2,6 +2,14 @@ html, body {
     margin: 0;
     height: 100%;
     overflow: hidden;
+    font-family: Inter, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
 }
 
 #app {
@@ -285,7 +293,7 @@ html, body {
     overflow: auto;
     padding: 12px;
     color: #ddd;
-    font: 12px system-ui;
+    font-size: 12px;
 }
 
 .cost-controls {
