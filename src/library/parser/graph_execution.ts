@@ -999,6 +999,10 @@ export class GraphExecution {
     }
 
     get isAnimated(): boolean {
-        return this.plan.timeDependentNodes.has(this.plan.graph.outputNodeId);
+        return this.plan.timeDependentNodes.has(this.plan.graph.outputNodeId) || this.simNodesRecords.size > 0;
+    }
+
+    get isSimulated(): boolean {
+        return this.simNodesRecords.size > 0;
     }
 }

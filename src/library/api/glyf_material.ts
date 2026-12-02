@@ -46,9 +46,8 @@ export class GlyfMaterial {
         return this.execution?.isAnimated ?? false;
     }
 
-    isSimulated(graph: Graph) {
-        // TODO: this function
-        return false;
+    isSimulated() {
+        return this.execution?.isSimulated ?? false;
     }
 
     onChange(listener: () => void): () => void {

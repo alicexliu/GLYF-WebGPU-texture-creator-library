@@ -87,7 +87,7 @@ export class GlyfManager {
         const tasks: Promise<void>[] = [];
 
         for (const material of this.materials) {
-            if (material.destroyed || material.simulated) {
+            if (material.destroyed || material.isSimulated()) {
                 continue;
             }
 
