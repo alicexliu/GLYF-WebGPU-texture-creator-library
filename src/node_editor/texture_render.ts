@@ -8,6 +8,7 @@
     import { buildNodeShader, packParams } from '../library/node_shader_builder';
     import { nodeDefinitions, NodeType } from '../definitions';
     import { refreshNodePreviews } from './node_preview';
+
     // temp
     import colorWGSL from '../library/node_shaders/generate/color.cs.wgsl?raw';
 
@@ -329,8 +330,9 @@
             renderPass.draw(3);
 
             renderPass.end();
-
+            
             renderer.device.queue.submit([encoder.finish()]);
+
             if (updatedPreviewIds) {
                 refreshNodePreviews(updatedPreviewIds);
             }

@@ -144,7 +144,9 @@ export function setupPngExport(
 
         let exportExec: GraphExecution | undefined;
         try {
-            exportExec = await GraphExecution.create(device, graph, resolution, resolution);
+            exportExec = await GraphExecution.create(
+                device, graph, resolution, resolution, true, 0, { profileCache: false }
+            );
             const albedo = exportExec.outputs.get("albedo");
             if (!albedo) {
                 throw new Error("Missing albedo output");

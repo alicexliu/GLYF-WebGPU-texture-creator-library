@@ -1,0 +1,70 @@
+<!doctype html>
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>GLYF Planet Cache</title>
+    <style>
+      body {
+        max-width: 1050px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+        background: #090d1c;
+        color: #eee;
+        font: 15px system-ui, sans-serif;
+        color-scheme: dark;
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1rem;
+      }
+
+      canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        margin: 1rem 0;
+      }
+
+      #planets {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem;
+      }
+
+      article {
+        padding: 1rem;
+        background: #151b2e;
+        border-radius: .5rem;
+        overflow-wrap: anywhere;
+      }
+
+      h2, p {
+        margin: 0 0 .45rem;
+      }
+
+      #status {
+        margin-top: .75rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>GLYF Planet Cache</h1>
+    <header>
+      <label>GLYF graph <input id="file" type="file" accept=".glyf" disabled></label>
+      <label>
+        Shared cache size
+        <input id="budget" type="range" min="0" max="18" step="2" value="2" disabled>
+        <output id="budgetValue" for="budget">2 MB</output>
+      </label>
+    </header>
+    <p id="status" role="status">Initializing WebGPU…</p>
+    <canvas id="scene" width="900" height="300" aria-label="Three animated planets"></canvas>
+    <section id="planets" aria-label="Per-planet cache selections"></section>
+    <script type="module" src="./cache_demo.ts"></script>
+  </body>
+</html>

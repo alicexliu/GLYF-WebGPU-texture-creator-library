@@ -52,7 +52,13 @@
               <select id="cacheMode">
                 <option value="static">Static intermediate caching</option>
                 <option value="outputs">No intermediate caching</option>
+                <option value="adaptive">Cost-based caching</option>
               </select>
+            </label>
+            <label>
+              Max cache size
+              <input id="cacheMaxSize" type="range" min="0" max="16" step="2" value="2" disabled>
+              <output id="cacheMaxSizeValue" for="cacheMaxSize">2 MB</output>
             </label>
 
             <button id="profileCosts" type="button">
