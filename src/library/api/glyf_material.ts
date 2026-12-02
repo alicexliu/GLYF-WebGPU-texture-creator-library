@@ -1,7 +1,6 @@
 import type { Graph } from '../graph_types';
 import { GraphExecution } from '../parser/graph_execution';
 import { DEFAULT_LOD_LEVELS, GlyfLOD, GlyfOutput } from "./types";
-import { nodeDefinitions, NodeType } from '../../definitions';
 
 type PendingGeneration = {
     width: number;
@@ -154,7 +153,7 @@ export class GlyfMaterial {
 
     updateTime(encoder: GPUCommandEncoder, time: number): void {
         this.currTime = time;
-        if (!this.destroyed && this.animated && this.execution) {
+        if (!this.destroyed && this.isAnimated() && this.execution) {
             this.execution.updateTime(encoder, time);
         }
     }

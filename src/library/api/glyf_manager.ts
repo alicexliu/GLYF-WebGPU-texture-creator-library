@@ -20,10 +20,11 @@ export class GlyfManager {
     private timeSeconds: number = 0;
     private readonly updateRates = new Map<GlyfMaterial, number>(); // frequency in Hz for the update of each texture
 
-    constructor(device: GPUDevice, lodLevels?: readonly GlyfLOD[], memoryLimit?: number) {
+    constructor(device: GPUDevice, lodLevels?: readonly GlyfLOD[], memoryLimit?: number, cacheMaxSize?: number) {
         this.device = device;
         this.lodLevels = lodLevels ?? DEFAULT_LOD_LEVELS;
         this.memoryLimit = memoryLimit ?? Infinity;
+        this.cacheMaxSize = cacheMaxSize ?? memoryLimit ?? undefined;
     }
 
     async load(input: (string | File | Graph), options?: GlyfLoadOptions) {
