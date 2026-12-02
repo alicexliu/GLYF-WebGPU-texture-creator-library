@@ -2,6 +2,14 @@ html, body {
     margin: 0;
     height: 100%;
     overflow: hidden;
+    font-family: Inter, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
 }
 
 #app {
@@ -57,7 +65,8 @@ html, body {
 }
 
 #importGlyfButton,
-#exportGlyfButton {
+#exportGlyfButton,
+#exportPngButton {
     padding: 8px 12px;
     border: 1px solid #666;
     border-radius: 4px;
@@ -133,4 +142,276 @@ html, body {
 .rete-parameter-label {
     color: #ddd;
     font-size: 12px;
+}
+
+.rete-slider-control {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.rete-slider-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.rete-slider-control input[type="range"] {
+    appearance: none;
+    box-sizing: border-box;
+    width: calc(100% - 4px);
+    min-width: 0;
+    height: 6px;
+    margin: 9px 2px;
+    padding: 0;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.rete-slider-control input[type="range"]::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 999px;
+    background: transparent;
+}
+
+.rete-slider-control input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -5px;
+    border: 2px solid #d7e5ff;
+    border-radius: 50%;
+    background: #7aa7e8;
+    box-shadow: 0 1px 3px #0009;
+}
+
+.rete-slider-control input[type="range"]::-moz-range-track {
+    height: 6px;
+    border-radius: 999px;
+    background: transparent;
+}
+
+.rete-slider-control input[type="range"]::-moz-range-progress {
+    height: 6px;
+    border-radius: 999px;
+    background: transparent;
+}
+
+.rete-slider-control input[type="range"]::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: 2px solid #d7e5ff;
+    border-radius: 50%;
+    background: #7aa7e8;
+    box-shadow: 0 1px 3px #0009;
+}
+
+.rete-slider-control input[type="range"]:focus-visible {
+    outline: 2px solid #7aa7e8;
+    outline-offset: 2px;
+}
+
+.rete-slider-value {
+    box-sizing: border-box;
+    width: 76px;
+    flex: 0 0 76px;
+    height: 26px;
+    padding: 3px 6px;
+    border: 1px solid #4f5968;
+    border-radius: 5px;
+    background: #252a33;
+    color: #e7edf7;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.rete-slider-value:focus-visible {
+    border-color: #7aa7e8;
+    outline: 2px solid #7aa7e8;
+    outline-offset: 1px;
+}
+
+.rete-number-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 30px;
+    padding: 4px 6px;
+    border: 1px solid #666;
+    border-radius: 4px;
+    background: #333;
+    color: #fff;
+    font: inherit;
+}
+
+.rete-number-input:focus-visible {
+    border-color: #7aa7e8;
+    outline: 2px solid #7aa7e8;
+    outline-offset: 1px;
+}
+
+.rete-color-inputs {
+    display: flex;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.rete-color-picker {
+    box-sizing: border-box;
+    width: 100%;
+    flex: 0 0 auto;
+    height: 30px;
+    padding: 2px;
+    border: 1px solid #666;
+    border-radius: 4px;
+    background: #333;
+    cursor: pointer;
+}
+
+.rete-color-hex {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    height: 30px;
+    padding: 4px 6px;
+    border: 1px solid #666;
+    border-radius: 4px;
+    background: #333;
+    color: #fff;
+    font: inherit;
+}
+
+#reservedPanel {
+    box-sizing: border-box;
+    overflow: auto;
+    padding: 12px;
+    color: #ddd;
+    font-size: 12px;
+}
+
+.cost-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+#reservedPanel table {
+    width: 100%;
+    border-collapse: collapse;
+    white-space: nowrap;
+}
+
+#reservedPanel th,
+#reservedPanel td {
+    padding: 6px;
+    text-align: left;
+    border-bottom: 1px solid #444;
+}
+
+#reservedPanel button,
+#reservedPanel select {
+    padding: 5px;
+    color: #eee;
+    background: #333;
+    border: 1px solid #666;
+}
+.rete-node-with-preview {
+    display: flex;
+    width: max-content;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.rete-node-with-preview > div:first-child {
+    border-radius: 10px 10px 0 0;
+    padding-bottom: 0;
+}
+
+.rete-node-preview-container {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+}
+
+.rete-node-preview {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    margin-top: 0;
+    border: 2px solid #4e58bf;
+    border-top: 0;
+    border-bottom: 0;
+    background: #1e1e1e;
+    image-rendering: pixelated;
+}
+
+.rete-node-preview-container[data-collapsed="true"] .rete-node-preview {
+    display: none;
+}
+
+.rete-preview-toggle {
+    display: grid;
+    box-sizing: border-box;
+    width: 100%;
+    height: 26px;
+    place-items: center;
+    padding: 0;
+    border: 2px solid #4e58bf;
+    border-top: 0;
+    border-radius: 0 0 8px 8px;
+    background: linear-gradient(180deg, #2c3340, #222733);
+    color: #c8d7f0;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.rete-preview-toggle-icon {
+    display: block;
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2px;
+}
+
+.rete-node-preview-container[data-collapsed="true"] .rete-preview-toggle,
+.rete-node-preview[hidden] + .rete-preview-toggle {
+    border-top-width: 2px;
+}
+
+.rete-preview-toggle:hover {
+    background: #394456;
+    color: #fff;
+}
+
+.rete-preview-toggle:focus-visible {
+    z-index: 1;
+    outline: 2px solid #7aa7e8;
+    outline-offset: 1px;
+}
+
+.rete-node-with-preview[data-selected="true"] .rete-node-preview,
+.rete-node-with-preview[data-selected="true"] .rete-preview-toggle {
+    border-color: #e3c000;
+}
+
+.rete-node-with-preview[data-selected="true"] .rete-preview-toggle {
+    color: #fff0a0;
+}
+
+.rete-node-preview[hidden] {
+    display: none;
 }

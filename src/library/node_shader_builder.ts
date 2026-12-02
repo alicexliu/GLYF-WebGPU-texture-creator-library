@@ -1,4 +1,5 @@
 import type { NodeDefinition } from "../definitions";
+import { inputBinding, PARAMS_BINDING, OUTPUT_BINDING, timeBinding, stateBinding } from "./bindings";
 import type { GraphValue } from "./graph_types";
 
 const wgslType: Record<string, string> = {
@@ -24,17 +25,20 @@ const toVec4: Record<string, (v: string) => string> = {
     vec4:    v => v,
 };
 
-function toVec4CPU(v: GraphValue): number[] {
+export const asFloat = (v: GraphValue): number => Array.isArray(v) ? v[0] : v;
+
+export function toVec4CPU(v: GraphValue): number[] {
     if (typeof v === "number") return [v, v, v, 1];
     if (v.length === 2) return [v[0], v[1], 0, 1];
     if (v.length === 3) return [v[0], v[1], v[2], 1];
     return v;
 }
 
-export function buildNodeShader(def: NodeDefinition, nodeWGSL: string) {
+export function buildNodeShader(def: NodeDefinition, nodeWGSL: string, 
+    mode: "node" | "init" | "step" = "node") {
      if (def.outputs.length === 0) throw new Error(`${def.name} has no output`); // for Output node 
 
-    const outType = def.outputs[0].type.type;
+    const outType = def.packedOutputType ?? def.outputs[0].type.type;
     const paramN = Math.max(def.parameters.length, 1);
 
     const bindings: string[] = []; // ex. @group(0) @binding(2) ... 
@@ -48,12 +52,15 @@ export function buildNodeShader(def: NodeDefinition, nodeWGSL: string) {
         // socket 
         if (param.socket) {
             // @group(0) @binding(2+#i) var in#i: texture_2d<f32>;
-            bindings.push(`@group(0) @binding(${2 + i}) var in${i}: texture_2d<f32>;`);
+            bindings.push(`@group(0) @binding(${inputBinding(i)}) var in${i}: texture_2d<f32>;`);
 
             const fallbackForUV = param.name == "uv" && type == "vec2" ? "vec4f(uv, 0.0, 1.0)" : `params.values[${i}]`;
             // select socket tex or param, depending on connection 
-            reads.push(`let raw${i} = select(${fallbackForUV}, textureLoad(in${i}, pixel, 0), params.connected[${i}].x > 0.5);`);
+            reads.push(`let sampled${i} = textureLoad(in${i}, pixel, 0);`);
+            reads.push(`let selected${i} = select(sampled${i}, vec4f(sampled${i}[u32(max(params.connected[${i}].y - 1.0, 0.0))], 0.0, 0.0, 1.0), params.connected[${i}].y > 0.5);`);
+            reads.push(`let raw${i} = select(${fallbackForUV}, selected${i}, params.connected[${i}].x > 0.5);`);
         }
+
         // param/default
         else {
             reads.push(`let raw${i} = params.values[${i}];`);
@@ -64,6 +71,37 @@ export function buildNodeShader(def: NodeDefinition, nodeWGSL: string) {
         args.push(`arg${i}`);
     }
 
+    // time uniform 
+    if (def.useUTime) {
+        bindings.push(`@group(0) @binding(${timeBinding(def)}) var<uniform> uTime: f32;`);
+    }
+
+    let funcArg = 'node';
+    // simulation case 
+    if (mode === "init" || mode === "step") {
+        // to sample neighbor pixels 
+        bindings.push(`var<private> currentPixel: vec2i;`);
+        bindings.push(`fn sampleNeighbor(offset: vec2i) -> vec4f {
+            let size = vec2i(textureDimensions(prevState));
+            let p = ((currentPixel + offset) % size + size) % size; // wrap around
+            return textureLoad(prevState, p, 0);
+        }`);
+        reads.unshift(`currentPixel = pixel;`);
+        bindings.push(`@group(0) @binding(${stateBinding(def)}) var prevState: texture_2d<f32>;`);
+
+        // true if parameter i has a texture wired in
+        bindings.push(`fn isConnected(i: u32) -> bool { return params.connected[i].x > 0.5; }`);
+
+        if (mode === "init")  {funcArg = 'init';}
+        if (mode === "step")  {
+            funcArg = 'step';
+            reads.push(`let state = textureLoad(prevState, pixel, 0);`);
+            args.push(`state`);
+        }
+    }
+
+    const store = mode === "node" ? toVec4[outType]("result") : "result";
+
     const wgslText = 
         `
         struct Params {
@@ -71,8 +109,8 @@ export function buildNodeShader(def: NodeDefinition, nodeWGSL: string) {
             connected: array<vec4f, ${paramN}>,   // .x = 1 if that parameter has a wire
         };
 
-        @group(0) @binding(0) var<uniform> params: Params;
-        @group(0) @binding(1) var outTex: texture_storage_2d<rgba16float, write>;
+        @group(0) @binding(${PARAMS_BINDING}) var<uniform> params: Params;
+        @group(0) @binding(${OUTPUT_BINDING}) var outTex: texture_storage_2d<rgba16float, write>;
         ${bindings.join("\n        ")}
             
         // wgsl function 
@@ -90,8 +128,9 @@ export function buildNodeShader(def: NodeDefinition, nodeWGSL: string) {
 
             ${reads.join("\n    ")}
 
-            let result = node(${args.join(", ")});
-            textureStore(outTex, pixel, ${toVec4[outType]("result")});
+            let result = ${funcArg}(${args.join(", ")});
+
+            textureStore(outTex, pixel, ${store});
         }
         `
     return wgslText;
@@ -101,7 +140,8 @@ export function buildNodeShader(def: NodeDefinition, nodeWGSL: string) {
 // values: array<vec4f, N>
 // connected: array<vec4f, N>
 export function packParams(def: NodeDefinition, values: (GraphValue | undefined)[], 
-                           connected: boolean[]): Float32Array<ArrayBuffer> {
+                           connected: boolean[],
+                           inputChannels: number[] = []): Float32Array<ArrayBuffer> {
     const n = Math.max(def.parameters.length, 1);
     // n * (vec4) * 2
     const data = new Float32Array(n * 8);             
@@ -112,6 +152,7 @@ export function packParams(def: NodeDefinition, values: (GraphValue | undefined)
         if (v !== undefined) data.set(toVec4CPU(v), i * 4);
         // connected 
         data[n * 4 + i * 4] = connected[i] ? 1 : 0; 
+        data[n * 4 + i * 4 + 1] = inputChannels[i] ?? 0;
     }
     return data;
 }

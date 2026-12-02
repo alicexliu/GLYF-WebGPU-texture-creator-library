@@ -8,6 +8,70 @@ import type { GraphNode, GraphConnection, GraphValue } from "../library/graph_ty
 const sockets = new Map<string, ClassicPreset.Socket>();
 const controlLabels = new WeakMap<ClassicPreset.Control, string>();
 
+export class ToggleControl extends ClassicPreset.Control {
+    value: boolean;
+
+    constructor(initial: number, private readonly change: (value: number) => void) {
+        super();
+        this.value = initial >= 0.5;
+    }
+
+    toggle() {
+        this.value = !this.value;
+        this.change(Number(this.value));
+    }
+}
+
+export class SliderControl extends ClassicPreset.Control {
+    value: number;
+
+    constructor(
+        initial: number,
+        readonly min: number,
+        readonly max: number,
+        readonly step: number | undefined,
+        private readonly change: (value: number) => void
+    ) {
+        super();
+        this.value = Math.min(max, Math.max(min, initial));
+    }
+
+    setValue(value: number) {
+        if (!Number.isFinite(value)) return;
+        this.value = Math.min(this.max, Math.max(this.min, value));
+        this.change(this.value);
+    }
+}
+
+export class ColorPickerControl extends ClassicPreset.Control {
+    value: number[];
+
+    constructor(initial: number[], private readonly change: (value: number[]) => void) {
+        super();
+        this.value = [...initial];
+    }
+
+    setColor(hex: string) {
+        if (!/^#[\da-f]{6}$/i.test(hex)) {
+            throw new Error(`Invalid color picker value: ${hex}`);
+        }
+
+        this.value = [
+            Number.parseInt(hex.slice(1, 3), 16) / 255,
+            Number.parseInt(hex.slice(3, 5), 16) / 255,
+            Number.parseInt(hex.slice(5, 7), 16) / 255,
+            this.value[3],
+        ];
+        this.change(this.value);
+    }
+}
+
+// for sim
+export class SimControl extends ClassicPreset.Control {
+    paused = false;
+    constructor(readonly nodeId: number) { super(); }
+}
+
 export function getControlLabel(control: ClassicPreset.Control) {
     return controlLabels.get(control);
 }
@@ -25,6 +89,7 @@ export class graphEditNode extends ClassicPreset.Node {
     // unique node ids
     private static nextId = 0;
     static onChange: (node: graphEditNode) => void = () => {};
+    static onSimCommand: (nodeId: number, command: "reset" | "toggle") => boolean = () => false;
 
     
 
@@ -44,6 +109,10 @@ export class graphEditNode extends ClassicPreset.Node {
         graphEditNode.nextId = Math.max(graphEditNode.nextId, this.graphId + 1);
         this.id = String(this.graphId); // id for Rete.js
         this.typeId = type;
+        const update = (paramIndex: number, value: GraphValue) => {
+            this.params[paramIndex] = value;
+            graphEditNode.onChange(this);
+        };
         
         // set parameters using node definition 
         // socket -> use
@@ -58,7 +127,20 @@ export class graphEditNode extends ClassicPreset.Node {
                 this.params[i] = structuredClone(parameterValue); // deep copy
             }
             if (param.default !== undefined) {
-                control = this.makeControl(i, param.type.type); 
+                if (param.toggle) {
+                    if (typeof parameterValue !== "number") {
+                        throw new Error(`${def.name}.${param.name}: toggle value must be numeric`);
+                    }
+                    control = new ToggleControl(parameterValue, value => update(i, value));
+                } else if (this.typeId === NodeType.Color && param.name === "color") {
+                    if (!Array.isArray(parameterValue) || parameterValue.length !== 4 ||
+                        !parameterValue.every(Number.isFinite)) {
+                        throw new Error(`${def.name}.${param.name}: color value must be a vec4`);
+                    }
+                    control = new ColorPickerControl(parameterValue, value => update(i, value));
+                } else {
+                    control = this.makeControl(i, param.type.type, param.range);
+                }
                 controlLabels.set(control, param.name);
             }
 
@@ -81,15 +163,25 @@ export class graphEditNode extends ClassicPreset.Node {
         for (const out of def.outputs) {
             this.addOutput(out.name, new ClassicPreset.Output(getSocket(out.type.type), out.name));
         }
+
+        if (def.simulation) {
+            this.addControl("sim", new SimControl(this.graphId));
+        }
     } // constructor
 
-    private makeControl(paramIndex: number, dataType: string) {
+    private makeControl(paramIndex: number, dataType: string, range?: { min: number; max: number; step?: number }) {
         const update = (v: GraphValue) => {
             this.params[paramIndex] = v;
             graphEditNode.onChange(this);
         };
 
         const value = this.params[paramIndex];
+        if (range) {
+            if (dataType !== "float32" || typeof value !== "number") {
+                throw new Error(`${this.label}.${paramIndex}: sliders require a numeric parameter`);
+            }
+            return new SliderControl(value, range.min, range.max, range.step, update);
+        }
 
         switch (dataType) {
             case "float32":

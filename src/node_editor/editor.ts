@@ -1,5 +1,6 @@
 import { NodeEditor, GetSchemes, ClassicPreset } from "rete";
-import { createElement } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
+import type { HTMLProps, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { css } from "styled-components";
 import { AreaPlugin } from "rete-area-plugin";
@@ -8,9 +9,11 @@ import { ConnectionPlugin, Presets as ConnectionPresets } from "rete-connection-
 import { AreaExtensions } from "rete-area-plugin";
 import { serializeGlyf } from "../library/converter/glyf_converter";
 import { parseGlyf } from "../library/parser/glyf_parser";
+import { Rete2Graph } from "./import_export";
+import { NodePreview } from "./node_preview";
 
 // custom nodes 
-import { getControlLabel, graphEditNode } from "./graph_edit_node";
+import { ColorPickerControl, getControlLabel, graphEditNode, SliderControl, ToggleControl, SimControl } from "./graph_edit_node";
 import { NodeType } from "../definitions";
 
 import type { Graph, GraphNode, GraphConnection } from "../library/graph_types";
@@ -19,6 +22,271 @@ import type { Graph, GraphNode, GraphConnection } from "../library/graph_types";
 import { ContextMenuPlugin, ContextMenuExtra, Presets as ContextMenuPresets } from "rete-context-menu-plugin";
 import { nodeDefinitions } from "../definitions";
 
+interface ContextMenuItem {
+    label: string;
+    key: string;
+    handler(): void;
+    subitems?: ContextMenuItem[];
+}
+
+function AutofocusContextMenuSearch(props: HTMLProps<HTMLInputElement>) {
+    return createElement(Presets.contextMenu.Search, { ...props, autoFocus: true });
+}
+
+function SearchableContextMenu(props: {
+    items: ContextMenuItem[];
+    onHide(): void;
+    searchBar?: boolean;
+}) {
+    const [query, setQuery] = useState("");
+    const [activeCategory, setActiveCategory] = useState<string>();
+    const hideTimeout = useRef<number | undefined>(undefined);
+    const search = query.trim().toLowerCase();
+    const categories = props.items
+        .map(category => {
+            const items = category.subitems ?? [];
+            const matchesCategory = search.length > 0 && category.label.toLowerCase().includes(search);
+            return {
+                ...category,
+                visibleItems: search && !matchesCategory
+                    ? items.filter(item => item.label.toLowerCase().includes(search))
+                    : items,
+            };
+        })
+        .filter(category => !search || category.visibleItems.length > 0);
+    const isActionMenu = props.items.every(item => !item.subitems?.length);
+    const searchResults = categories.flatMap(category => category.visibleItems);
+
+    const createNodeItem = (item: ContextMenuItem) => createElement(
+        Presets.contextMenu.Item,
+        {
+            key: item.key,
+            hasSubitems: false,
+            onPointerDown: (event: ReactPointerEvent) => event.stopPropagation(),
+            onClick: (event: ReactMouseEvent) => {
+                event.stopPropagation();
+                item.handler();
+                props.onHide();
+            },
+            "data-testid": "context-menu-item",
+        },
+        item.label
+    );
+
+    return createElement(
+        Presets.contextMenu.Menu,
+        {
+            "data-testid": "context-menu",
+            onMouseOver: () => window.clearTimeout(hideTimeout.current),
+            onMouseLeave: () => {
+                window.clearTimeout(hideTimeout.current);
+                hideTimeout.current = window.setTimeout(props.onHide, 100);
+            },
+            onWheel: (event: ReactWheelEvent) => event.stopPropagation(),
+        },
+        props.searchBar && createElement(
+            Presets.contextMenu.Common,
+            null,
+            createElement(AutofocusContextMenuSearch, {
+                value: query,
+                onChange: event => setQuery(event.currentTarget.value),
+                onPointerDown: event => event.stopPropagation(),
+                onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
+                    if (event.key !== "Enter" || !search || isActionMenu) return;
+                    const firstResult = searchResults[0];
+                    if (!firstResult) return;
+
+                    event.preventDefault();
+                    event.stopPropagation();
+                    firstResult.handler();
+                    props.onHide();
+                },
+            })
+        ),
+        isActionMenu
+            ? props.items
+                .filter(item => !search || item.label.toLowerCase().includes(search))
+                .map(createNodeItem)
+            : categories.map(category => search
+                ? createElement(
+                    "div",
+                    { key: category.key },
+                    category.visibleItems.map(createNodeItem)
+                )
+                : createElement(
+                    Presets.contextMenu.Item,
+                    {
+                        key: category.key,
+                        onPointerEnter: () => setActiveCategory(category.key),
+                        onPointerLeave: () => setActiveCategory(undefined),
+                        hasSubitems: Boolean(category.subitems?.length),
+                        onPointerDown: (event: ReactPointerEvent) => event.stopPropagation(),
+                    },
+                    category.label,
+                    activeCategory === category.key && category.subitems?.length
+                        ? createElement(
+                            Presets.contextMenu.Subitems,
+                            null,
+                            category.subitems.map(createNodeItem)
+                        )
+                        : null
+                ))
+    );
+}
+
+function colorToHex(value: number[]) {
+    return "#" + value.slice(0, 3)
+        .map(channel => Math.round(Math.min(1, Math.max(0, channel)) * 255)
+            .toString(16).padStart(2, "0"))
+        .join("");
+}
+
+function ColorPickerView({ control, label }: { control: ColorPickerControl; label: string | undefined }) {
+    const [pickerValue, setPickerValue] = useState(colorToHex(control.value));
+    const [textValue, setTextValue] = useState(pickerValue);
+
+    const updateColor = (hex: string) => {
+        control.setColor(hex);
+        setPickerValue(hex);
+        setTextValue(hex);
+    };
+
+    return createElement(
+        "div",
+        { className: "rete-color-inputs" },
+        createElement("input", {
+            type: "color",
+            className: "rete-color-picker",
+            value: pickerValue,
+            "aria-label": label ?? "Color",
+            onPointerDown: (event: ReactPointerEvent<HTMLInputElement>) => event.stopPropagation(),
+            onChange: (event: React.ChangeEvent<HTMLInputElement>) => updateColor(event.currentTarget.value),
+        }),
+        createElement("input", {
+            type: "text",
+            className: "rete-color-hex",
+            value: textValue,
+            placeholder: "#RRGGBB",
+            maxLength: 7,
+            spellCheck: false,
+            "aria-label": `${label ?? "Color"} hex value`,
+            onPointerDown: (event: ReactPointerEvent<HTMLInputElement>) => event.stopPropagation(),
+            onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                const value = event.currentTarget.value;
+                setTextValue(value);
+                if (/^#?[0-9a-f]{6}$/i.test(value)) {
+                    updateColor(value.startsWith("#") ? value : `#${value}`);
+                }
+            },
+            onBlur: () => setTextValue(pickerValue),
+        })
+    );
+}
+
+function SliderControlView({ control, label }: { control: SliderControl; label: string | undefined }) {
+    const [rangeValue, setRangeValue] = useState(control.value);
+    const [numberValue, setNumberValue] = useState(String(control.value));
+    const progress = control.max === control.min
+        ? 100
+        : ((rangeValue - control.min) / (control.max - control.min)) * 100;
+
+    const updateFromSlider = (value: number) => {
+        control.setValue(value);
+        setRangeValue(control.value);
+        setNumberValue(String(control.value));
+    };
+
+    return createElement(
+        "div",
+        { className: "rete-slider-control" },
+        createElement(
+            "div",
+            { className: "rete-slider-heading" },
+            createElement("span", { className: "rete-parameter-label" }, label),
+            createElement("input", {
+                type: "number",
+                className: "rete-slider-value",
+                min: control.min,
+                max: control.max,
+                step: "any",
+                value: numberValue,
+                "aria-label": `${label ?? "Value"} numeric value`,
+                onPointerDown: (event: ReactPointerEvent<HTMLInputElement>) => event.stopPropagation(),
+                onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                    const value = event.currentTarget.value;
+                    setNumberValue(value);
+                    if (value !== "" && Number.isFinite(Number(value))) {
+                        control.setValue(Number(value));
+                        setRangeValue(control.value);
+                    }
+                },
+                onBlur: () => setNumberValue(String(control.value)),
+            })
+        ),
+        createElement("input", {
+            type: "range",
+            min: control.min,
+            max: control.max,
+            step: control.step ?? "any",
+            value: rangeValue,
+            "aria-label": `${label ?? "Value"} slider`,
+            style: {
+                background: `linear-gradient(90deg, #7aa7e8 0%, #7aa7e8 ${progress}%, #454d5a ${progress}%, #454d5a 100%)`,
+            },
+            onPointerDown: (event: ReactPointerEvent<HTMLInputElement>) => event.stopPropagation(),
+            onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
+                updateFromSlider(Number(event.currentTarget.value)),
+        })
+    );
+}
+
+function NumericControlView({
+    control,
+    label,
+}: {
+    control: ClassicPreset.InputControl<"number", number>;
+    label: string | undefined;
+}) {
+    const [value, setValue] = useState(String(control.value ?? ""));
+
+    useEffect(() => {
+        setValue(String(control.value ?? ""));
+    }, [control.value]);
+
+    return createElement(
+        "div",
+        { className: "rete-parameter-control" },
+        createElement("span", { className: "rete-parameter-label" }, label),
+        createElement("input", {
+            type: "number",
+            className: "rete-number-input",
+            value,
+            readOnly: control.readonly,
+            "aria-label": label ?? "Value",
+            onPointerDown: (event: ReactPointerEvent<HTMLInputElement>) => event.stopPropagation(),
+            onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                const nextValue = event.currentTarget.value;
+                setValue(nextValue);
+                if (nextValue !== "" && Number.isFinite(Number(nextValue))) {
+                    control.setValue(Number(nextValue));
+                }
+            },
+            onKeyDown: event => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget.blur();
+            },
+            onBlur: () => setValue(String(control.value ?? "")),
+        })
+    );
+}
+
+function isNumericInputControl(
+    control: ClassicPreset.Control
+): control is ClassicPreset.InputControl<"number", number> {
+    return control instanceof ClassicPreset.InputControl && control.type === "number";
+}
 
 // editor ---------
     type Schemes = GetSchemes<
@@ -38,22 +306,98 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
     render.addPreset(Presets.classic.setup({
         customize: {
             node: ({ payload }) => ({ data, emit }) => createElement(
-                Presets.classic.Node,
+                "div",
                 {
-                    data,
-                    emit,
-                    styles: () => payload.selected ? css`
-                        & .title,
-                        & .input-title,
-                        & .output-title,
-                        & .rete-parameter-label {
-                            color: black;
-                        }
-                    ` : undefined,
-                }
+                    className: "rete-node-with-preview",
+                    "data-selected": data.selected ? "true" : "false",
+                },
+                createElement(
+                    Presets.classic.Node,
+                    {
+                        data,
+                        emit,
+                        styles: () => payload.selected ? css`
+                            & .title,
+                            & .input-title,
+                            & .output-title,
+                            & .rete-parameter-label {
+                                color: black;
+                            }
+                        ` : undefined,
+                    }
+                ),
+                createElement(NodePreview, {
+                    nodeId: Number(payload.id),
+                    showToggle: true,
+                })
             ),
             control: ({ payload }) => {
                 const label = getControlLabel(payload);
+
+                // sim
+                if (payload instanceof SimControl) {
+                    return ({ data }) => createElement(
+                        "div",
+                        { className: "rete-parameter-control" }, 
+                        // reset button 
+                        createElement("button", {
+                            type: "button",
+                            onPointerDown: event => event.stopPropagation(),
+                            onClick: event => {
+                                event.stopPropagation();
+                                graphEditNode.onSimCommand(data.nodeId, "reset");
+                            },
+                        }, "Reset"), 
+                        // toggle button
+                        createElement("button", {
+                            type: "button",
+                            onPointerDown: event => event.stopPropagation(),
+                            onClick: event => {
+                                event.stopPropagation();
+                                data.paused = graphEditNode.onSimCommand(data.nodeId, "toggle");
+                                event.currentTarget.textContent = data.paused ? "Play" : "Stop";
+                            },
+                        }, data.paused ? "Play" : "Stop")
+                    );
+                }
+                if (payload instanceof ToggleControl) {
+                    return ({ data }) => createElement(
+                        "div",
+                        { className: "rete-parameter-control" },
+                        createElement("span", { className: "rete-parameter-label" }, label),
+                        createElement("button", {
+                            type: "button",
+                            className: "rete-toggle-control",
+                            "aria-pressed": data.value,
+                            onPointerDown: event => event.stopPropagation(),
+                            onClick: event => {
+                                event.stopPropagation();
+                                data.toggle();
+                                event.currentTarget.textContent = data.value ? "cos" : "sin";
+                                event.currentTarget.setAttribute("aria-pressed", String(data.value));
+                            },
+                        }, data.value ? "cos" : "sin")
+                    );
+                }
+                if (payload instanceof ColorPickerControl) {
+                    return () => createElement(
+                        "div",
+                        { className: "rete-parameter-control" },
+                        createElement("span", { className: "rete-parameter-label" }, label),
+                        createElement(ColorPickerView, { control: payload, label })
+                    );
+                }
+                if (payload instanceof SliderControl) {
+                    return () => createElement(
+                        "div",
+                        { className: "rete-parameter-control" },
+                        createElement(SliderControlView, { control: payload, label })
+                    );
+                }
+                if (isNumericInputControl(payload)) {
+                    const control = payload;
+                    return () => createElement(NumericControlView, { control, label });
+                }
                 if (!label || !(payload instanceof ClassicPreset.InputControl)) return null;
 
                 return ({ data }) => createElement(
@@ -75,15 +419,68 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
     area.use(connection);
 
     // context menu ---------
-    const nodesList = Object.values(nodeDefinitions)
-    .filter(def => def.typeId !== NodeType.Output) // cant add Output
-    .map(def => [def.name, () => new graphEditNode(def.typeId)] as [string, () => graphEditNode]);
+    type NodeMenuItem = [string, () => graphEditNode];
+    type NodeMenuCategory = [string, NodeMenuItem[]];
+    const nodeMenuItem = (type: NodeType): NodeMenuItem => [
+        nodeDefinitions[type].name,
+        () => new graphEditNode(type)
+    ];
+    const nodesList: NodeMenuCategory[] = [
+        ["Generators", [
+            nodeMenuItem(NodeType.Time),
+            nodeMenuItem(NodeType.Color),
+            nodeMenuItem(NodeType.Constant),
+            nodeMenuItem(NodeType.Gradient),
+            nodeMenuItem(NodeType.PerlinNoise),
+            nodeMenuItem(NodeType.WorleyNoise),
+            nodeMenuItem(NodeType.FbmNoise),
+        ]],
+        ["Math", [
+            nodeMenuItem(NodeType.Add),
+            nodeMenuItem(NodeType.Subtract),
+            nodeMenuItem(NodeType.OneMinus),
+            nodeMenuItem(NodeType.Clamp),
+            nodeMenuItem(NodeType.Multiply),
+            nodeMenuItem(NodeType.Multiply3),
+            nodeMenuItem(NodeType.Power),
+            nodeMenuItem(NodeType.Step),
+            nodeMenuItem(NodeType.SinCos),
+            nodeMenuItem(NodeType.DotProduct),
+            nodeMenuItem(NodeType.Invert),
+            nodeMenuItem(NodeType.Blend),
+            nodeMenuItem(NodeType.GradientMap),
+
+        ]],
+        ["Vectors", [
+            nodeMenuItem(NodeType.CombineVec2),
+            nodeMenuItem(NodeType.CombineVec3),
+            nodeMenuItem(NodeType.CombineVec4),
+            nodeMenuItem(NodeType.SplitVec4),
+        ]],
+        ["UV", [
+            nodeMenuItem(NodeType.UVTransform),
+        ]],
+        ["Simulation", [
+            nodeMenuItem(NodeType.CellAutomata),
+            nodeMenuItem(NodeType.CyclicCA),
+            nodeMenuItem(NodeType.ReactionDiffusion),
+        ]],
+    ];
 
     const contextMenu = new ContextMenuPlugin<Schemes>({
         items: ContextMenuPresets.classic.setup(nodesList)
     });
     area.use(contextMenu);
-    render.addPreset(Presets.contextMenu.setup()); 
+    render.addPreset({
+        render: context => {
+            if (context.data.type !== "contextmenu") return null;
+            return createElement(SearchableContextMenu, {
+                items: context.data.items,
+                onHide: context.data.onHide,
+                searchBar: context.data.searchBar,
+            });
+        },
+    });
 
     // notifiers --------
     // edits with nodes/connections
@@ -111,9 +508,12 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
     await editor.addNode(color);
     await editor.addNode(invert);
     await editor.addNode(output);
+    await area.translate(color.id, { x: 0, y: 0 });
+    await area.translate(invert.id, { x: 300, y: 0 });
+    await area.translate(output.id, { x: 600, y: 0 });
 
-    await editor.addConnection(new ClassicPreset.Connection(color, "value", invert, "value"));
-    await editor.addConnection(new ClassicPreset.Connection(invert, "value", output, "albedo"));
+    await editor.addConnection(new ClassicPreset.Connection(color, "out", invert, "in"));
+    await editor.addConnection(new ClassicPreset.Connection(invert, "out", output, "albedo"));
 
     
 
@@ -121,6 +521,38 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
     AreaExtensions.selectableNodes(area, AreaExtensions.selector(), { accumulating: AreaExtensions.accumulateOnCtrl() });
     AreaExtensions.simpleNodesOrder(area);
     AreaExtensions.zoomAt(area, editor.getNodes()); 
+
+    document.addEventListener("keydown", event => {
+        if (event.key !== "Delete" && event.key !== "Backspace") return;
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (event.target instanceof Element && event.target.closest(
+            "input, textarea, select, button, [contenteditable='true']"
+        )) return;
+
+        const selectedNodes = editor.getNodes().filter(node => node.selected);
+        if (selectedNodes.length === 0) return;
+
+        event.preventDefault();
+        void (async () => {
+            const selectedIds = new Set(selectedNodes.map(node => node.id));
+            const connectionsToRemove = editor.getConnections().filter(connection =>
+                selectedIds.has(connection.source) || selectedIds.has(connection.target)
+            );
+
+            for (const connection of connectionsToRemove) {
+                if (!await editor.removeConnection(connection.id)) {
+                    throw new Error(`Failed to remove connection ${connection.id}`);
+                }
+            }
+            for (const node of selectedNodes) {
+                if (!await editor.removeNode(node.id)) {
+                    throw new Error(`Failed to remove node ${node.id}`);
+                }
+            }
+        })().catch(error => {
+            console.error("Failed to delete selected nodes:", error);
+        });
+    });
 
     const exportButton = document.getElementById("exportGlyfButton") as HTMLButtonElement;
     const importButton = document.getElementById("importGlyfButton") as HTMLButtonElement;
@@ -238,37 +670,4 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
     
     onGraphChange(Rete2Graph(editor));
     return editor;
-}
-
-// returns a Graph based on the current Node editor status on Rete.js side 
-export function Rete2Graph(editor: NodeEditor<Schemes>): Graph {
-    const connections = editor.getConnections();
-
-    const nodes: GraphNode[] = editor.getNodes().map(n => {
-
-        // for each node 
-        const id = n.graphId;
-        const typeId = n.typeId;    
-        const parameters = n.params; // todo: undefined?    
-        const def = nodeDefinitions[n.typeId];
-
-        // for each connecction
-        const myConnections: GraphConnection[] = connections
-            .filter(c => c.target === n.id)
-            .map(c => {
-                const inputSocket = def.parameters.findIndex(p => p.name === c.targetInput);
-                const src = editor.getNode(c.source)!;
-
-                const upstreamNodeId = src.graphId;
-                const upstreamSocket = nodeDefinitions[src.typeId].outputs.findIndex(o => o.name === c.sourceOutput);
-
-                return { inputSocket, upstreamNodeId, upstreamSocket};
-            });
-
-        return { id, typeId, connections: myConnections, parameters };
-
-    });
-
-    const output = nodes.find(n => n.typeId === NodeType.Output);
-    return { nodes, outputNodeId: output ? output.id : -1 };
 }
