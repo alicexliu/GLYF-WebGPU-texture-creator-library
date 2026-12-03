@@ -38,7 +38,7 @@ export class GlyfMaterial {
         this.device = device;
         this.graph = graph;
         this.lodLevels = lodLevels;
-        this.simulated = this.isSimulated(graph);
+        this.simulated = this.isSimulated();
     }
 
     isAnimated() {
@@ -153,7 +153,7 @@ export class GlyfMaterial {
 
     updateTime(encoder: GPUCommandEncoder, time: number): void {
         this.currTime = time;
-        if (!this.destroyed && this.isAnimated() && this.execution) {
+        if (!this.destroyed && (this.isAnimated() || this.isSimulated()) && this.execution) {
             this.execution.updateTime(encoder, time);
         }
     }
