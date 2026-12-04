@@ -125,22 +125,25 @@ export function parseGlyf(buffer: ArrayBuffer, editor: boolean = false) : Graph 
     };
 }
 
-// TOASK: do we want to store as urls....
-// esp since for web games
-
-// Loads glyf stored in a url
-async function loadGlyfFromUrl(url: string): Promise<Graph> {
-    const resp = await fetch(url);
-    if (!resp.ok) {
-        throw new Error(`Error loading GLYF from url: ${resp.status}`);
+export async function loadGlyf(input: string | Blob | ArrayBuffer | Graph, editor: boolean = false): Promise<Graph> {
+    // url
+    if (typeof input === "string") {
+        const resp = await fetch(input);
+        if (!resp.ok) {
+            throw new Error(`Error loading GLYF from url: ${resp.status}`);
+        }
+        return parseGlyf(await resp.arrayBuffer(), editor);
     }
-    
-    const buffer = await resp.arrayBuffer();
-    return parseGlyf(buffer);
-}
 
-// Loads glyf from a local file
-async function loadGlyfFromFile(file: File): Promise<Graph> {
-    const buffer = await file.arrayBuffer();
-    return parseGlyf(buffer);
+    // file and blob
+    if (input instanceof Blob) {
+        return parseGlyf(await input.arrayBuffer(), editor);
+    }
+
+    // arraybuffer
+    if (input instanceof ArrayBuffer) {
+        return parseGlyf(input, editor);
+    }
+
+    return input;
 }

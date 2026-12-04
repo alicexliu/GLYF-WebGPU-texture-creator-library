@@ -1,5 +1,5 @@
 import type { Graph } from '../graph_types';
-import { parseGlyf } from '../parser/glyf_parser';
+import { loadGlyf } from '../parser/glyf_parser';
 import { GraphExecution } from '../parser/graph_execution';
 import { applyMaxCacheSize } from '../parser/node_cost';
 import { GlyfMaterial } from './glyf_material';
@@ -27,23 +27,11 @@ export class GlyfManager {
         this.cacheMaxSize = cacheMaxSize ?? memoryLimit ?? undefined;
     }
 
-    async load(input: (string | File | Graph), options?: GlyfLoadOptions) {
+    async load(input: (string | File | Graph | ArrayBuffer), options?: GlyfLoadOptions) {
         const lodLevels = options?.lodLevels ?? this.lodLevels;
         const initialLod = options?.initialLod ?? 0;
         
-        let graph: Graph;
-        if (typeof input === "string") {
-            // url
-            const response = await fetch(input);
-            if (!response.ok) {
-                throw new Error(`Error loading GLYF: ${response.status}`);
-            }
-            graph = parseGlyf(await response.arrayBuffer());
-        } else if (input instanceof File) {
-            graph = parseGlyf(await input.arrayBuffer());
-        } else {
-            graph = input;
-        }
+        const graph = await loadGlyf(input);
 
         const material = new GlyfMaterial(this.device, graph, lodLevels);
         await material.setLod(initialLod);

@@ -1,8 +1,12 @@
 {
-  "name": "cis5650-project4-webgpu-forward-plus-and-clustered-deferred",
-  "private": true,
-  "version": "0.0.0",
+  "name": "glyf",
   "type": "module",
+  "version": "0.0.0",
+  "main": "./src/library/index.ts",
+  "types": "./src/library/index.ts",
+  "exports": {
+    ".": "./src/library/index.ts"
+  },
   "scripts": {
     "dev": "vite --open",
     "build": "vite build && cp -r scenes/ dist/"
@@ -15,9 +19,7 @@
     "@types/stats.js": "^0.17.3",
     "@webgpu/types": "^0.1.44",
     "typescript": "^5.2.2",
-    "vite": "^7.1.9"
-  },
-  "dependencies": {
+    "vite": "^7.1.9",
     "@loaders.gl/gltf": "^4.2.2",
     "@loaders.gl/images": "^4.2.3",
     "dat.gui": "^0.7.9",
@@ -32,5 +34,7 @@
     "stats.js": "^0.17.0",
     "styled-components": "^6.6.0",
     "wgpu-matrix": "^3.0.2"
+  },
+  "dependencies": {
   }
 }
