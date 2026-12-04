@@ -7,7 +7,8 @@ import { Camera } from './stage/camera';
 import { Stage } from './stage/stage';
 import { createEditor } from './node_editor/editor';
 import { graphEditNode } from './node_editor/graph_edit_node';
-import { Rete2Graph, setupPngExport } from './node_editor/import_export';
+import { Rete2Graph } from './node_editor/import_export';
+import { setupPngExport } from './node_editor/export_dialog';
 import { Graph } from './library/graph_types';
 import { GraphExecution } from './library/parser/graph_execution';
 import { GPUGraphExecution } from './library/parser/gpu_graph_execution';
@@ -56,7 +57,7 @@ async function applyGraphUpdate(graph: Graph, mode: string): Promise<boolean> {
         if (mode === "specialized" && execution instanceof GraphExecution && execution.updateGraph(graph)) {
             setNodePreviewTextures(device, canvasFormat, execution.nodePreviews);
             const encoder = device.createCommandEncoder();
-            const updatedPreviewIds = execution.updateTime(encoder, execution.currentTime);
+            const updatedPreviewIds = execution.updateTime(encoder, execution.time);
             device.queue.submit([encoder.finish()]);
             await device.queue.onSubmittedWorkDone();
             refreshNodePreviews(updatedPreviewIds);
@@ -145,7 +146,12 @@ graphEditNode.onSimCommand = (id, command) => {
 };
 ready = true;
 await updateGraph(Rete2Graph(editor));
-setupPngExport(device, () => Rete2Graph(editor));
+// export renders on its own execution; "current time" is read from the live one
+setupPngExport(
+    device,
+    () => Rete2Graph(editor),
+    () => (execution instanceof GraphExecution ? execution.time : 0)
+);
 
 // loader for gltf / image
 setupLoaders();

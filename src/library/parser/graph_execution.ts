@@ -120,6 +120,11 @@ export class GraphExecution {
             }
     }
 
+    // graph time (seconds) of the most recent evaluation
+    get time(): number {
+        return this.currentTime;
+    }
+
     setTime(seconds: number) {
         this.device.queue.writeBuffer(this.timeBuffer, 0, new Float32Array([seconds]));
     }
@@ -592,13 +597,17 @@ export class GraphExecution {
                 this.uniformNodes.set(
                     node.id, evaluateUniformNode(node, this.uniformNodes, time)
                 );
-                this.encodePreparedNode(
-                    encoder,
-                    this.previewRecordIds.get(node.id)!,
-                    NodeType.Color,
-                    [this.getPreviewValue(node.id)],
-                    new Map()
-                );
+                // preview swatch only exists when previews are enabled (not in export / library use)
+                const previewRecordId = this.previewRecordIds.get(node.id);
+                if (previewRecordId !== undefined) {
+                    this.encodePreparedNode(
+                        encoder,
+                        previewRecordId,
+                        NodeType.Color,
+                        [this.getPreviewValue(node.id)],
+                        new Map()
+                    );
+                }
                 this.validResults.add(node.id);
                 this.lastScheduledNodes.push(node.id);
                 updatedPreviewIds.add(node.id);
