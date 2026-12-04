@@ -38,7 +38,6 @@ export class GlyfMaterial {
         this.device = device;
         this.graph = graph;
         this.lodLevels = lodLevels;
-        this.simulated = this.isSimulated();
     }
 
     isAnimated() {

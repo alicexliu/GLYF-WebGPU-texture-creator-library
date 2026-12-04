@@ -135,7 +135,11 @@ async function loadPlayback(png: boolean, initialLod = 0): Promise<Playback> {
     nextManager.setMaxCacheSize(0);
     const nextMaterials: GlyfMaterial[] = [];
     try {
-        for (const graph of graphs) nextMaterials.push(await nextManager.load(graph, { initialLod }));
+        for (const [index, graph] of graphs.entries()) {
+            const options = assets[index].glyf === plasmaUrl 
+                ? { lodLevels: [lodLevels[0]], initialLod: 0 } : { initialLod };
+            nextMaterials.push(await nextManager.load(graph, options));
+        }
     } catch (error) {
         nextManager.destroy();
         throw error;

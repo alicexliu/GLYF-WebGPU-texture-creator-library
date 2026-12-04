@@ -138,8 +138,8 @@ export class GlyfManager {
             );
         }
 
-        const hasAnimated = Array.from(this.materials).some((m) => m.isAnimated() && !m.destroyed);
-        if (!hasAnimated) {
+        const hasAnimatedOrSimulated = Array.from(this.materials).some((m) => (m.isAnimated() || m.isSimulated()) && !m.destroyed);
+        if (!hasAnimatedOrSimulated) {
             return;
         }
 

@@ -592,13 +592,15 @@ export class GraphExecution {
                 this.uniformNodes.set(
                     node.id, evaluateUniformNode(node, this.uniformNodes, time)
                 );
-                this.encodePreparedNode(
-                    encoder,
-                    this.previewRecordIds.get(node.id)!,
-                    NodeType.Color,
-                    [this.getPreviewValue(node.id)],
-                    new Map()
-                );
+                if (this.enablePreviews) {
+                    this.encodePreparedNode(
+                        encoder,
+                        this.previewRecordIds.get(node.id)!,
+                        NodeType.Color,
+                        [this.getPreviewValue(node.id)],
+                        new Map()
+                    );
+                }
                 this.validResults.add(node.id);
                 this.lastScheduledNodes.push(node.id);
                 updatedPreviewIds.add(node.id);
