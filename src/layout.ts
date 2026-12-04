@@ -18,7 +18,13 @@ function setupSplitter(
         const bounds = divider.getBoundingClientRect();
         return axis === "horizontal" ? bounds.width : bounds.height;
     };
-    const maximumLeadingSize = () => totalSize() - dividerSize() - minTrailingSize;
+    // distance from the container's start to the leading pane (e.g. a header above the preview)
+    const leadingOffset = () => {
+        const pane = leadingPane.getBoundingClientRect();
+        const box = container.getBoundingClientRect();
+        return axis === "horizontal" ? pane.left - box.left : pane.top - box.top;
+    };
+    const maximumLeadingSize = () => totalSize() - leadingOffset() - dividerSize() - minTrailingSize;
     const clampSize = (size: number) => Math.min(
         Math.max(size, minLeadingSize),
         Math.max(minLeadingSize, maximumLeadingSize())
@@ -41,7 +47,7 @@ function setupSplitter(
     divider.addEventListener("pointermove", (event) => {
         if (!divider.hasPointerCapture(event.pointerId)) return;
 
-        const bounds = container.getBoundingClientRect();
+        const bounds = leadingPane.getBoundingClientRect();
         const position = axis === "horizontal"
             ? event.clientX - bounds.left
             : event.clientY - bounds.top;
@@ -89,4 +95,21 @@ export function setupResizableLayout() {
         120,
         80
     );
+
+    setupInspectorToggle();
+}
+
+// Inspector panel under the preview: collapsed by default so the preview gets the full height.
+function setupInspectorToggle() {
+    const workspace = document.getElementById("mainWorkspace")!;
+    const toggle = document.getElementById("inspectorToggle")!;
+    const canvasPane = document.getElementById("canvasPane")!;
+
+    toggle.addEventListener("click", () => {
+        const expand = workspace.dataset.inspector !== "expanded";
+        workspace.dataset.inspector = expand ? "expanded" : "collapsed";
+        toggle.setAttribute("aria-expanded", String(expand));
+        // drop any size left by the splitter so expanding starts from the default split
+        canvasPane.style.flex = "";
+    });
 }

@@ -2,7 +2,6 @@ import { NodeEditor, GetSchemes, ClassicPreset } from "rete";
 import { createElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from "react";
 import { createRoot } from "react-dom/client";
-import { css } from "styled-components";
 import { AreaPlugin } from "rete-area-plugin";
 import { ReactPlugin, Presets, ReactArea2D } from "rete-react-plugin";
 import { ConnectionPlugin, Presets as ConnectionPresets } from "rete-connection-plugin"
@@ -391,7 +390,7 @@ function SliderControlView({ control, label }: { control: SliderControl; label: 
             value: rangeValue,
             "aria-label": `${label ?? "Value"} slider`,
             style: {
-                background: `linear-gradient(90deg, #7aa7e8 0%, #7aa7e8 ${progress}%, #454d5a ${progress}%, #454d5a 100%)`,
+                background: `linear-gradient(90deg, #8a8a92 0%, #8a8a92 ${progress}%, #0f0f11 ${progress}%, #0f0f11 100%)`,
             },
             onPointerDown: (event: ReactPointerEvent<HTMLInputElement>) => event.stopPropagation(),
             onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
@@ -495,18 +494,7 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
                     : null,
                 createElement(
                     Presets.classic.Node,
-                    {
-                        data,
-                        emit,
-                        styles: () => payload.selected ? css`
-                            & .title,
-                            & .input-title,
-                            & .output-title,
-                            & .rete-parameter-label {
-                                color: black;
-                            }
-                        ` : undefined,
-                    }
+                    { data, emit }
                 ),
                 createElement(NodePreview, {
                     nodeId: Number(payload.id),
@@ -520,10 +508,11 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
                 if (payload instanceof SimControl) {
                     return ({ data }) => createElement(
                         "div",
-                        { className: "rete-parameter-control" }, 
+                        { className: "rete-parameter-control rete-sim-controls" }, 
                         // reset button 
                         createElement("button", {
                             type: "button",
+                            className: "rete-sim-button",
                             onPointerDown: event => event.stopPropagation(),
                             onClick: event => {
                                 event.stopPropagation();
@@ -533,11 +522,14 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
                         // toggle button
                         createElement("button", {
                             type: "button",
+                            className: "rete-sim-button",
+                            "data-state": data.paused ? "paused" : "running",
                             onPointerDown: event => event.stopPropagation(),
                             onClick: event => {
                                 event.stopPropagation();
                                 data.paused = graphEditNode.onSimCommand(data.nodeId, "toggle");
                                 event.currentTarget.textContent = data.paused ? "Play" : "Stop";
+                                event.currentTarget.dataset.state = data.paused ? "paused" : "running";
                             },
                         }, data.paused ? "Play" : "Stop")
                     );
@@ -593,6 +585,32 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
     }));
 
     editor.use(area);
+
+    // grid background inside the transformed content layer, so it pans and zooms with the nodes
+    const grid = document.createElement("div");
+    grid.className = "graph-grid";
+    area.area.content.add(grid);
+
+    // flag wires attached to a selected node so CSS can draw them in the accent colour
+    let wireSyncQueued = false;
+    const syncActiveWires = () => {
+        wireSyncQueued = false;
+        const selected = new Set(editor.getNodes().filter(node => node.selected).map(node => node.id));
+        for (const connection of editor.getConnections()) {
+            const view = area.connectionViews.get(connection.id);
+            if (!view) continue;
+            const active = selected.has(connection.source) || selected.has(connection.target);
+            view.element.dataset.active = active ? "true" : "false";
+        }
+    };
+    area.addPipe(context => {
+        // selection changes re-render the node; new wires render too
+        if (context.type === "rendered" && !wireSyncQueued) {
+            wireSyncQueued = true;
+            requestAnimationFrame(syncActiveWires);
+        }
+        return context;
+    });
     area.use(render);
 
     // connection feature --------

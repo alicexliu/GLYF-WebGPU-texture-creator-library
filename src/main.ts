@@ -1,5 +1,3 @@
-import Stats from 'stats.js';
-import { GUI } from 'dat.gui';
 
 import { initWebGPU, Renderer, canvasFormat, device } from './node_editor/renderer';
 import { TextureRenderer } from './node_editor/texture_render';
@@ -14,6 +12,7 @@ import { Graph } from './library/graph_types';
 import { GraphExecution } from './library/parser/graph_execution';
 import { GPUGraphExecution } from './library/parser/gpu_graph_execution';
 import { setupResizableLayout } from './layout';
+import { FpsMeter } from './ui/fps_meter';
 import { refreshNodePreviews, setNodePreviewTextures } from './node_editor/node_preview';
 
 let execution: GraphExecution | GPUGraphExecution;
@@ -156,11 +155,9 @@ let scene = new Scene();
 
 const camera = new Camera();
 
-const stats = new Stats();
-stats.showPanel(0);
-document.body.appendChild(stats.dom);
+// frame-rate readout in the preview header (replaces the stats.js overlay)
+const stats = new FpsMeter(document.getElementById("fpsBadge")!);
 
-const gui = new GUI();
 
 const stage = new Stage(scene, camera, stats);
 
@@ -171,12 +168,44 @@ const renderModes = {
     normal: 'Normal map',
     normalSphere: 'Normal mapped sphere',
 };
+const renderModeLabels: Record<string, string> = {
+    [renderModes.texture]: 'Texture',
+    [renderModes.sphere]: 'Sphere',
+    [renderModes.normal]: 'Normal map',
+    [renderModes.normalSphere]: 'Normal-mapped sphere',
+};
 const renderMode = { mode: renderModes.texture };
-const renderModeController = gui.add(renderMode, 'mode', renderModes);
+
+// preview-mode dropdown in the preview header (replaces the dat.gui panel)
+const renderModeSelect = document.getElementById("renderModeSelect") as HTMLSelectElement;
+for (const value of Object.values(renderModes)) {
+    renderModeSelect.add(new Option(renderModeLabels[value] ?? value, value));
+}
+renderModeSelect.value = renderMode.mode;
+
+// "1024 × 1024 · 54%": output resolution and how large it is drawn in the viewport
+const previewResolution = document.getElementById("previewResolution")!;
+const mainCanvas = document.getElementById("mainCanvas") as HTMLCanvasElement;
+let previewTextureSize: [number, number] | undefined;
+let previewIsFlat = true; // zoom % is only meaningful for the flat texture views
+function updatePreviewInfo() {
+    if (!previewTextureSize) {
+        previewResolution.textContent = "";
+        return;
+    }
+    const [width, height] = previewTextureSize;
+    const shown = mainCanvas.getBoundingClientRect().width * (window.devicePixelRatio || 1);
+    const zoom = width > 0 ? Math.round((shown / width) * 100) : 0;
+    previewResolution.textContent = previewIsFlat
+        ? `${width} × ${height} · ${zoom}%`
+        : `${width} × ${height}`;
+}
+new ResizeObserver(updatePreviewInfo).observe(mainCanvas);
 const spherePosition = { x: 0.5, y: 0.5, radius: 1, yaw: 0, pitch: 0 };
 
 function setRenderer(mode: string = renderMode.mode) {
     renderMode.mode = mode;
+    renderModeSelect.value = mode;
     renderer?.stop();
 
     const texture = execution.outputs.get("albedo");
@@ -189,6 +218,9 @@ function setRenderer(mode: string = renderMode.mode) {
     }
 
     const spherePreview = mode === renderModes.sphere || mode === renderModes.normalSphere;
+    previewTextureSize = [texture.width, texture.height];
+    previewIsFlat = !spherePreview;
+    updatePreviewInfo();
     renderer = new TextureRenderer(
         stage,
         mode === renderModes.normal || mode === renderModes.normalSphere ? normalTexture : texture,
@@ -200,7 +232,7 @@ function setRenderer(mode: string = renderMode.mode) {
     );
 }
 
-renderModeController.onChange(setRenderer);
+renderModeSelect.addEventListener("change", () => setRenderer(renderModeSelect.value));
 
 setRenderer();
 

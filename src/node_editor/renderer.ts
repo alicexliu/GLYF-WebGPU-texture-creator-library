@@ -1,6 +1,6 @@
 import { Scene } from '../stage/scene';
 import { Camera } from '../stage/camera';
-import { Stage } from '../stage/stage';
+import { Stage, FrameStats } from '../stage/stage';
 
 export var canvas: HTMLCanvasElement;
 export var canvasFormat: GPUTextureFormat;
@@ -21,7 +21,13 @@ export async function initWebGPU() {
 
     const resizeCanvas = () => {
         const devicePixelRatio = window.devicePixelRatio || 1;
-        const size = Math.min(canvasPane.clientWidth, canvasPane.clientHeight);
+        // clientWidth/Height include the pane's padding, which frames the preview
+        const paneStyle = getComputedStyle(canvasPane);
+        const innerWidth = canvasPane.clientWidth
+            - parseFloat(paneStyle.paddingLeft) - parseFloat(paneStyle.paddingRight);
+        const innerHeight = canvasPane.clientHeight
+            - parseFloat(paneStyle.paddingTop) - parseFloat(paneStyle.paddingBottom);
+        const size = Math.max(0, Math.floor(Math.min(innerWidth, innerHeight)));
         canvas.style.width = `${size}px`;
         canvas.style.height = `${size}px`;
         const width = Math.round(size * devicePixelRatio);
@@ -121,7 +127,7 @@ export abstract class Renderer {
     protected scene: Scene;
     protected camera: Camera;
 
-    protected stats: Stats;
+    protected stats: FrameStats;
 
     private prevTime: number = 0;
     private frameRequestId: number;
