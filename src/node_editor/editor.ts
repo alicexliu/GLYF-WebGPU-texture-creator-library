@@ -6,6 +6,7 @@ import { css } from "styled-components";
 import { AreaPlugin } from "rete-area-plugin";
 import { ReactPlugin, Presets, ReactArea2D } from "rete-react-plugin";
 import { ConnectionPlugin, Presets as ConnectionPresets } from "rete-connection-plugin"
+import { getDOMSocketPosition } from "rete-render-utils";
 import { AreaExtensions } from "rete-area-plugin";
 import { serializeGlyf } from "../library/converter/glyf_converter";
 import { parseGlyf } from "../library/parser/glyf_parser";
@@ -304,13 +305,35 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
     const render = new ReactPlugin<Schemes, AreaExtra>({ createRoot });
 
     render.addPreset(Presets.classic.setup({
+        socketPositionWatcher: getDOMSocketPosition<Schemes, AreaExtra>({
+            offset: position => position,
+        }),
         customize: {
             node: ({ payload }) => ({ data, emit }) => createElement(
                 "div",
                 {
                     className: "rete-node-with-preview",
                     "data-selected": data.selected ? "true" : "false",
+                    "data-node-id": payload.id,
                 },
+                createElement(
+                    "div",
+                    {
+                        className: "rete-node-cpu-label",
+                        title: "CPU node evaluation",
+                    },
+                    graphEditNode.getCpuTime(Number(payload.id))
+                ),
+                payload.typeId === NodeType.Output
+                    ? createElement(
+                        "div",
+                        {
+                            className: "rete-node-total-label",
+                            title: "Total texture performance",
+                        },
+                        graphEditNode.getTotalTextureTime()
+                    )
+                    : null,
                 createElement(
                     Presets.classic.Node,
                     {

@@ -38,50 +38,7 @@
           aria-label="Resize preview and reserved panel"
           tabindex="0"
         ></div>
-        <div id="reservedPanel" aria-label="Node execution costs">
-          <div class="cost-controls">
-            <label>
-              Backend
-              <select id="backendMode">
-                <option value="specialized">CPU Graph evaluation</option>
-                <option value="interpreter">GPU Graph evaluation</option>
-              </select>
-            </label>
-            <label>
-              Caching
-              <select id="cacheMode">
-                <option value="static">Static intermediate caching</option>
-                <option value="outputs">No intermediate caching</option>
-                <option value="adaptive">Cost-based caching</option>
-              </select>
-            </label>
-            <label>
-              Max cache size
-              <input id="cacheMaxSize" type="range" min="0" max="16" step="2" value="2" disabled>
-              <output id="cacheMaxSizeValue" for="cacheMaxSize">2 MB</output>
-            </label>
-
-            <button id="profileCosts" type="button">
-              Measure costs
-            </button>
-          </div>
-
-          <p id="costSummary"></p>
-          <p id="costStatus" role="status"></p>
-
-          <table>
-            <thead>
-              <tr>
-                <th>Node</th>
-                <th>Updates</th>
-                <th>Sample time (ms)</th>
-                <th>Image (MiB)</th>
-                <th>State</th>
-              </tr>
-            </thead>
-            <tbody id="costRows"></tbody>
-          </table>
-        </div>
+        <div id="reservedPanel" aria-label="Reserved panel"></div>
       </main>
     </div>
     <div id="exportStatus" role="status" aria-live="polite"></div>

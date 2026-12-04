@@ -134,14 +134,19 @@ textarea {
 
 .rete-parameter-control {
     display: flex;
+    box-sizing: border-box;
+    min-height: 48px;
     flex-direction: column;
-    gap: 4px;
-    padding: 4px 8px;
+    justify-content: center;
+    gap: 5px;
+    padding: 6px 10px;
 }
 
 .rete-parameter-label {
-    color: #ddd;
-    font-size: 12px;
+    color: #aeb4bf;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 14px;
 }
 
 .rete-slider-control {
@@ -182,9 +187,9 @@ textarea {
     width: 16px;
     height: 16px;
     margin-top: -5px;
-    border: 2px solid #d7e5ff;
+    border: 2px solid #a6aab5;
     border-radius: 50%;
-    background: #7aa7e8;
+    background: #777d91;
     box-shadow: 0 1px 3px #0009;
 }
 
@@ -203,14 +208,14 @@ textarea {
 .rete-slider-control input[type="range"]::-moz-range-thumb {
     width: 12px;
     height: 12px;
-    border: 2px solid #d7e5ff;
+    border: 2px solid #a6aab5;
     border-radius: 50%;
-    background: #7aa7e8;
+    background: #777d91;
     box-shadow: 0 1px 3px #0009;
 }
 
 .rete-slider-control input[type="range"]:focus-visible {
-    outline: 2px solid #7aa7e8;
+    outline: 2px solid rgba(119, 125, 145, 0.28);
     outline-offset: 2px;
 }
 
@@ -218,20 +223,20 @@ textarea {
     box-sizing: border-box;
     width: 76px;
     flex: 0 0 76px;
-    height: 26px;
+    height: 28px;
     padding: 3px 6px;
-    border: 1px solid #4f5968;
+    border: 1px solid #3d404a;
     border-radius: 5px;
-    background: #252a33;
-    color: #e7edf7;
-    font: inherit;
+    background: #17181d;
+    color: #e7e9ed;
+    font: 11px/20px "Cascadia Mono", Consolas, monospace;
     font-variant-numeric: tabular-nums;
     text-align: center;
 }
 
 .rete-slider-value:focus-visible {
-    border-color: #7aa7e8;
-    outline: 2px solid #7aa7e8;
+    border-color: #777d91;
+    outline: 2px solid rgba(119, 125, 145, 0.22);
     outline-offset: 1px;
 }
 
@@ -240,17 +245,36 @@ textarea {
     width: 100%;
     min-width: 0;
     height: 30px;
-    padding: 4px 6px;
-    border: 1px solid #666;
-    border-radius: 4px;
-    background: #333;
-    color: #fff;
-    font: inherit;
+    padding: 4px 8px;
+    border: 1px solid #3d404a;
+    border-radius: 5px;
+    background: #17181d;
+    color: #eceef2;
+    font: 12px/20px "Cascadia Mono", Consolas, monospace;
+}
+
+.rete-parameter-control input[type="text"] {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 30px;
+    padding: 4px 8px;
+    border: 1px solid #3d404a;
+    border-radius: 5px;
+    background: #17181d;
+    color: #eceef2;
+    font: 12px/20px "Cascadia Mono", Consolas, monospace;
+}
+
+.rete-parameter-control input[type="text"]:focus-visible {
+    border-color: #777d91;
+    outline: 2px solid rgba(119, 125, 145, 0.22);
+    outline-offset: 1px;
 }
 
 .rete-number-input:focus-visible {
-    border-color: #7aa7e8;
-    outline: 2px solid #7aa7e8;
+    border-color: #777d91;
+    outline: 2px solid rgba(119, 125, 145, 0.22);
     outline-offset: 1px;
 }
 
@@ -268,10 +292,10 @@ textarea {
     width: 100%;
     flex: 0 0 auto;
     height: 30px;
-    padding: 2px;
-    border: 1px solid #666;
-    border-radius: 4px;
-    background: #333;
+    padding: 3px;
+    border: 1px solid #3d404a;
+    border-radius: 5px;
+    background: #17181d;
     cursor: pointer;
 }
 
@@ -280,12 +304,18 @@ textarea {
     min-width: 0;
     width: 100%;
     height: 30px;
-    padding: 4px 6px;
-    border: 1px solid #666;
-    border-radius: 4px;
-    background: #333;
-    color: #fff;
-    font: inherit;
+    padding: 4px 8px;
+    border: 1px solid #3d404a;
+    border-radius: 5px;
+    background: #17181d;
+    color: #eceef2;
+    font: 12px/20px "Cascadia Mono", Consolas, monospace;
+}
+
+.rete-color-hex:focus-visible {
+    border-color: #777d91;
+    outline: 2px solid rgba(119, 125, 145, 0.22);
+    outline-offset: 1px;
 }
 
 #reservedPanel {
@@ -324,20 +354,111 @@ textarea {
     border: 1px solid #666;
 }
 .rete-node-with-preview {
+    position: relative;
     display: flex;
-    width: max-content;
+    width: 220px;
+    min-width: 220px;
+    max-width: 220px;
     flex-direction: column;
     align-items: stretch;
+    filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.30));
 }
 
-.rete-node-with-preview > div:first-child {
-    border-radius: 10px 10px 0 0;
-    padding-bottom: 0;
+.rete-node-with-preview [data-testid="node"] {
+    box-sizing: border-box;
+    width: 220px;
+    min-width: 220px;
+    min-height: 160px;
+    overflow: hidden;
+    border: 1px solid #383842;
+    border-bottom: 0;
+    border-radius: 8px 8px 0 0;
+    background: #25252b;
+}
+
+.rete-node-with-preview [data-testid="title"] {
+    box-sizing: border-box;
+    height: 40px;
+    min-height: 40px;
+    padding: 10px 12px 8px;
+    border-bottom: 1px solid #383842;
+    background: #2b2b32;
+    color: #f2f2f5;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 20px;
+}
+
+.rete-node-cpu-label {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    z-index: 2;
+    max-width: 180px;
+    padding: 3px 7px;
+    border: 1px solid rgba(162, 168, 182, 0.18);
+    border-radius: 999px;
+    background: rgba(30, 30, 36, 0.82);
+    color: #c8ccd5;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 14px;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.rete-node-cpu-label:empty {
+    display: none;
+}
+
+.rete-node-total-label {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 4px);
+    z-index: 2;
+    max-width: 180px;
+    padding: 3px 7px;
+    border: 1px solid rgba(162, 168, 182, 0.18);
+    border-radius: 999px;
+    background: rgba(30, 30, 36, 0.82);
+    color: #c8ccd5;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 14px;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.rete-node-total-label:empty {
+    display: none;
+}
+
+.rete-node-with-preview [data-testid="output-socket"] > span > div,
+.rete-node-with-preview [data-testid="input-socket"] > span > div {
+    transition: transform 120ms ease, filter 120ms ease;
+}
+
+.rete-node-with-preview [data-testid="output-socket"] > span > div:hover,
+.rete-node-with-preview [data-testid="input-socket"] > span > div:hover {
+    transform: scale(1.12);
+    filter: brightness(1.18);
+}
+
+.rete-node-with-preview .input,
+.rete-node-with-preview .output {
+    min-height: 34px;
+}
+
+.rete-node-with-preview .input-title,
+.rete-node-with-preview .output-title {
+    color: #b0b4bf;
+    font-size: 11px;
+    font-weight: 600;
 }
 
 .rete-node-preview-container {
     display: flex;
-    width: 100%;
+    width: 220px;
     min-width: 0;
     flex-direction: column;
 }
@@ -345,12 +466,11 @@ textarea {
 .rete-node-preview {
     display: block;
     box-sizing: border-box;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 1;
+    width: 220px;
+    height: 128px;
     margin-top: 0;
-    border: 2px solid #4e58bf;
-    border-top: 0;
+    border: 1px solid #383842;
+    border-top: 1px solid #383842;
     border-bottom: 0;
     background: #1e1e1e;
     image-rendering: pixelated;
@@ -367,10 +487,10 @@ textarea {
     height: 26px;
     place-items: center;
     padding: 0;
-    border: 2px solid #4e58bf;
-    border-top: 0;
+    border: 1px solid #383842;
+    border-top: 1px solid #383842;
     border-radius: 0 0 8px 8px;
-    background: linear-gradient(180deg, #2c3340, #222733);
+    background: #25252b;
     color: #c8d7f0;
     cursor: pointer;
     transition: background 120ms ease, color 120ms ease;
@@ -389,23 +509,24 @@ textarea {
 
 .rete-node-preview-container[data-collapsed="true"] .rete-preview-toggle,
 .rete-node-preview[hidden] + .rete-preview-toggle {
-    border-top-width: 2px;
+    border-top-width: 1px;
 }
 
 .rete-preview-toggle:hover {
-    background: #394456;
+    background: #303038;
     color: #fff;
 }
 
 .rete-preview-toggle:focus-visible {
     z-index: 1;
-    outline: 2px solid #7aa7e8;
+    outline: 2px solid rgba(119, 125, 145, 0.28);
     outline-offset: 1px;
 }
 
+.rete-node-with-preview[data-selected="true"] [data-testid="node"],
 .rete-node-with-preview[data-selected="true"] .rete-node-preview,
 .rete-node-with-preview[data-selected="true"] .rete-preview-toggle {
-    border-color: #e3c000;
+    border-color: #b9a25d;
 }
 
 .rete-node-with-preview[data-selected="true"] .rete-preview-toggle {

@@ -86,6 +86,28 @@ function getSocket(type: string) {
 // custom node class for Rete.js to use 
 export class graphEditNode extends ClassicPreset.Node {
 
+    private static cpuTimes = new Map<number, number | null>();
+    private static totalTextureTime: number | null = null;
+
+    static setCpuTime(nodeId: number, warmTime: number | null) {
+        graphEditNode.cpuTimes.set(nodeId, warmTime);
+    }
+
+    static getCpuTime(nodeId: number): string {
+        const warmTime = graphEditNode.cpuTimes.get(nodeId);
+        return warmTime == null ? "" : `${warmTime.toFixed(4)} ms`;
+    }
+
+    static setTotalTextureTime(warmTime: number | null) {
+        graphEditNode.totalTextureTime = warmTime;
+    }
+
+    static getTotalTextureTime(): string {
+        return graphEditNode.totalTextureTime == null
+            ? ""
+            : `${graphEditNode.totalTextureTime.toFixed(4)} ms`;
+    }
+
     // unique node ids
     private static nextId = 0;
     static onChange: (node: graphEditNode) => void = () => {};

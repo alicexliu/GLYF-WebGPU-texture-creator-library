@@ -910,6 +910,7 @@ export class GraphExecution {
             rows.push({
                 id: node.id,
                 name: nodeDefinitions[node.typeId].name,
+                cpu: uniform,
                 dynamic: this.plan.timeDependentNodes.has(node.id),
                 state,
                 ...estimateNodeCost(
@@ -922,6 +923,10 @@ export class GraphExecution {
         }
 
         return rows;
+    }
+
+    get outputNodeId(): number {
+        return this.plan.graph.outputNodeId;
     }
 
     // Rets allocated image bytes (includes defaults and output)
