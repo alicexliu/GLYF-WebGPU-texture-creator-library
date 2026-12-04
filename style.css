@@ -685,11 +685,14 @@ textarea {
     display: none;
 }
 
-/* rows: 24px high, sockets centred on the node edge */
+/* rows: 24px high, sockets centred on the node edge.
+   Rows align to the top so the socket (24px footprint, centre 12px down) lines up with the
+   row's first line: a 24px title line, or the label line of an inline control (4px padding +
+   16px label). All row content is inset 12px from the node edges. */
 #rete .rete-node-with-preview .input,
 #rete .rete-node-with-preview .output {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     min-height: 24px;
 }
 
@@ -700,9 +703,23 @@ textarea {
 
 #rete .rete-node-with-preview .input-title,
 #rete .rete-node-with-preview .output-title {
-    margin: 0 8px;
+    margin: 0;
     color: var(--text-2);
     font: 500 11px/24px var(--font-ui);
+}
+
+/* the socket's inner half already takes 12px, so titles need no extra gap on that side */
+#rete .rete-node-with-preview .input-title {
+    margin-right: 12px;
+}
+
+#rete .rete-node-with-preview .output-title {
+    margin-left: 12px;
+}
+
+/* a slider's label line is the 22px value field, so its centre sits 3px lower */
+#rete .rete-node-with-preview .input:has(.rete-slider-control) > .input-socket {
+    margin-top: 3px;
 }
 
 #rete .rete-node-with-preview .output-socket {
@@ -711,6 +728,14 @@ textarea {
 
 #rete .rete-node-with-preview .input-socket {
     margin-left: -12px;
+}
+
+/* Rete wraps each socket in inline spans; as inline boxes they sit on the text baseline and
+   gain descender space, pushing the dot ~1.5px low. Make them plain blocks. */
+#rete .rete-node-with-preview :is(.input-socket, .output-socket),
+#rete .rete-node-with-preview :is(.input-socket, .output-socket) > span {
+    display: block;
+    line-height: 0;
 }
 
 /* Rete's hover ring wrapper */
@@ -759,11 +784,12 @@ textarea {
     flex: 1 1 auto;
     width: auto;
     min-width: 0;
-    margin: 0 8px 0 0;
+    margin: 0 12px 0 0;
 }
 
+/* controls without a socket: same 12px inset as socket rows */
 #rete .rete-node-with-preview .control {
-    padding: 0 8px;
+    padding: 0 12px;
 }
 
 /* ---------- Parameter controls ---------- */
@@ -1496,4 +1522,57 @@ textarea {
 
 .btn-primary[aria-expanded="true"] {
     background: var(--accent-press);
+}
+
+/* ---------- Socket data types next to input/output names ----------
+   The socket dot carries its type in a title attribute (float32, uint32, vec2…); show it as a
+   small tag after the label: on the input title, or on the inline control's label when an
+   unconnected input shows a control instead of a title. */
+
+#rete .rete-node-with-preview .input:has(> .input-socket div[title]) .input-title::after,
+#rete .rete-node-with-preview .input:has(> .input-socket div[title]) .input-control .rete-parameter-label::after,
+#rete .rete-node-with-preview .output:has(> .output-socket div[title]) .output-title::after {
+    margin-left: 6px;
+    font: 400 10px/1 var(--font-mono);
+    letter-spacing: 0;
+    opacity: 0.9;
+}
+
+/* float */
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="float32"]) .input-title::after,
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="float32"]) .input-control .rete-parameter-label::after,
+#rete .rete-node-with-preview .output:has(> .output-socket div[title="float32"]) .output-title::after {
+    content: "float";
+    color: var(--sock-float);
+}
+
+/* integers */
+#rete .rete-node-with-preview .input:has(> .input-socket :is(div[title="uint16"], div[title="uint32"])) .input-title::after,
+#rete .rete-node-with-preview .input:has(> .input-socket :is(div[title="uint16"], div[title="uint32"])) .input-control .rete-parameter-label::after,
+#rete .rete-node-with-preview .output:has(> .output-socket :is(div[title="uint16"], div[title="uint32"])) .output-title::after {
+    content: "int";
+    color: var(--sock-int);
+}
+
+/* vec2 */
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="vec2"]) .input-title::after,
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="vec2"]) .input-control .rete-parameter-label::after,
+#rete .rete-node-with-preview .output:has(> .output-socket div[title="vec2"]) .output-title::after {
+    content: "vec2";
+    color: var(--sock-vec2);
+}
+
+/* vec3 / vec4 (colours) */
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="vec3"]) .input-title::after,
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="vec3"]) .input-control .rete-parameter-label::after,
+#rete .rete-node-with-preview .output:has(> .output-socket div[title="vec3"]) .output-title::after {
+    content: "vec3";
+    color: var(--sock-color);
+}
+
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="vec4"]) .input-title::after,
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="vec4"]) .input-control .rete-parameter-label::after,
+#rete .rete-node-with-preview .output:has(> .output-socket div[title="vec4"]) .output-title::after {
+    content: "vec4";
+    color: var(--sock-color);
 }
