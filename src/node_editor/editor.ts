@@ -11,6 +11,7 @@ import { serializeGlyf } from "../library/converter/glyf_converter";
 import { parseGlyf } from "../library/parser/glyf_parser";
 import { Rete2Graph } from "./import_export";
 import { NodePreview } from "./node_preview";
+import { attachCanvasGrid } from "./canvas_grid";
 
 // custom nodes 
 import { ColorPickerControl, getControlLabel, graphEditNode, SliderControl, ToggleControl, SimControl } from "./graph_edit_node";
@@ -586,10 +587,8 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
 
     editor.use(area);
 
-    // grid background inside the transformed content layer, so it pans and zooms with the nodes
-    const grid = document.createElement("div");
-    grid.className = "graph-grid";
-    area.area.content.add(grid);
+    // engineering grid behind the graph, kept in sync with the area's pan/zoom
+    attachCanvasGrid(area, container);
 
     // flag wires attached to a selected node so CSS can draw them in the accent colour
     let wireSyncQueued = false;
