@@ -19,9 +19,25 @@ interface SimulationState {
         needsInit: boolean;
         paused: boolean;
         bank: number;
+
+        // simulation grid size (may differ from the graph's output size)
+        simWidth: number;
+        simHeight: number;
+        // state -> output resampling when sizes differ, one bind group per ping-pong state
+        resample?: { pipeline: GPUComputePipeline; bindGroups: [GPUBindGroup, GPUBindGroup] };
+
+        // steps run since the last (re)initialisation
+        steps: number;
 }
 
-
+export interface GraphExecutionOptions {
+    profileCache?: boolean;
+    // run simulation nodes at this square size instead of the output size (output is resampled)
+    simulationSize?: number;
+    // "realtime": simulations advance with time deltas in updateTime (live preview / library)
+    // "manual":   simulations only advance through stepSimulation() (deterministic export)
+    simulationClock?: "realtime" | "manual";
+}
 
 export class GraphExecution {
     readonly outputs = new Map<string, GPUTexture>();
@@ -56,6 +72,10 @@ export class GraphExecution {
     }> = [];
 
     private readonly validResults = new Set<number>();
+    private simulationSize?: number;
+    private simulationClock: "realtime" | "manual" = "realtime";
+    private readonly resamplePipelines = new Map<string, Promise<GPUComputePipeline>>();
+    private readonly resampleSamplers = new Map<string, GPUSampler>();
     private cachedNodes = new Set<number>();
     readonly lastScheduledNodes: number[] = [];
 
@@ -92,7 +112,11 @@ export class GraphExecution {
         height = 512,
         enablePreviews = true,
         initialTime = 0,
-        { profileCache = true }: { profileCache?: boolean } = {}
+        {
+            profileCache = true,
+            simulationSize,
+            simulationClock = "realtime",
+        }: GraphExecutionOptions = {}
     ): Promise<GraphExecution> {
         if (
             !Number.isInteger(width) || !Number.isInteger(height) || 
@@ -108,7 +132,14 @@ export class GraphExecution {
                 nodeIds.add(node.id);
             }
 
+            if (simulationSize !== undefined && (!Number.isInteger(simulationSize) || simulationSize < 1 ||
+                simulationSize > device.limits.maxTextureDimension2D)) {
+                throw new Error(`Invalid simulation size ${simulationSize}`);
+            }
+
             const execution = new GraphExecution(device, width, height, enablePreviews, initialTime);
+            execution.simulationSize = simulationSize;
+            execution.simulationClock = simulationClock;
 
             try {
                 await execution.run(graph);
@@ -317,10 +348,12 @@ export class GraphExecution {
         // get pipelines 
         const {init : initPipeline, step : stepPipeline} = await this.getSimPipeline(type); // init, step
 
-        // create textures : 2 + 1
+        // create textures : 2 + 1 (state at simulation size, output at graph size)
+        const simWidth = this.simulationSize ?? this.width;
+        const simHeight = this.simulationSize ?? this.height;
         const statesTex: [GPUTexture, GPUTexture] = [
-        this.createTexture(this.width, this.height),
-        this.createTexture(this.width, this.height),
+        this.createTexture(simWidth, simHeight, GPUTextureUsage.COPY_DST),
+        this.createTexture(simWidth, simHeight, GPUTextureUsage.COPY_DST),
         ];
         const outputTex = this.createTexture(this.width, this.height, GPUTextureUsage.COPY_DST);
 
@@ -375,19 +408,31 @@ export class GraphExecution {
             this.device.createBindGroup({ layout: stepPipeline.getBindGroupLayout(0), entries: entries(statesTex[0], statesTex[1]) }), // 1: 1 -> 0
         ];
 
+        const needsResample = simWidth !== this.width || simHeight !== this.height;
+        const resample = needsResample
+            ? await this.createResample(def.simulationFilter ?? "linear", statesTex, outputTex)
+            : undefined;
+
+        const sim: SimulationState = {
+            initPipeline, stepPipeline, initBindGroup, stepBindGroups, paramBuffer, outputTex, statesTex,
+            current: 0, needsInit: false, paused: false, bank: 0,
+            simWidth, simHeight, resample,
+            steps: 0,
+        };
+
         // add to sim records 
         if (nodeID !== undefined) {
-            this.simNodesRecords.set(nodeID, {initPipeline, stepPipeline, initBindGroup, stepBindGroups, paramBuffer, outputTex, statesTex, current: 0, needsInit: false, paused: false, bank: 0});
+            this.simNodesRecords.set(nodeID, sim);
         }
 
         // encode/initialize texture with initial state (compute pass with init?)
         const pass = encoder.beginComputePass();
         pass.setPipeline(initPipeline);
         pass.setBindGroup(0, initBindGroup);
-        pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+        pass.dispatchWorkgroups(Math.ceil(simWidth / 8), Math.ceil(simHeight / 8));
         pass.end();
         // feedback tex -> output tex
-        encoder.copyTextureToTexture({ texture: statesTex[0] }, { texture: outputTex }, [this.width, this.height]);
+        this.encodeSimulationOutput(encoder, sim);
         
         return outputTex;
     }
@@ -636,30 +681,34 @@ export class GraphExecution {
                 );
                 // dispatch, ping pong 
                 const pass = encoder.beginComputePass();
+                let stepsTaken = 0;
                 if (sim.needsInit) {
                     pass.setPipeline(sim.initPipeline);
                     pass.setBindGroup(0, sim.initBindGroup);
                     sim.current = 0;
                     sim.needsInit = false;
                     sim.bank = 0;
-                    pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
-                } else {
+                    pass.dispatchWorkgroups(Math.ceil(sim.simWidth / 8), Math.ceil(sim.simHeight / 8));
+                    sim.steps = 0;
+                } else if (this.simulationClock === "realtime") {
                     const speed = Number(values[def.parameters.findIndex(p => p.name === "speed")] ?? 0);
                     sim.bank = Math.min(sim.bank + frameDelta * speed, 8);
-                    const steps = Math.min(Math.floor(sim.bank), 8);
-                    sim.bank -= steps;
+                    stepsTaken = Math.min(Math.floor(sim.bank), 8);
+                    sim.bank -= stepsTaken;
 
                     pass.setPipeline(sim.stepPipeline);
-                    for (let i = 0; i < steps; ++i) {
+                    for (let i = 0; i < stepsTaken; ++i) {
                         pass.setBindGroup(0, sim.stepBindGroups[sim.current]);
-                        pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+                        pass.dispatchWorkgroups(Math.ceil(sim.simWidth / 8), Math.ceil(sim.simHeight / 8));
                         // ping pong 
                         sim.current = sim.current === 0 ? 1 : 0;
                     }
                 }
+                // "manual" clock: state only changes through stepSimulation(); just refresh the output
                 pass.end();
-                // copy from current == output tex
-                encoder.copyTextureToTexture({ texture: sim.statesTex[sim.current] }, { texture: sim.outputTex }, [this.width, this.height]);
+                sim.steps += stepsTaken;
+                // copy (or resample) current state -> output tex
+                this.encodeSimulationOutput(encoder, sim);
             }
             // GPU 
             else {
@@ -712,6 +761,112 @@ export class GraphExecution {
         return value;
     }
     
+    // ---------------------------------------------------------------------
+    // Simulation clock, history and manual control
+    // ---------------------------------------------------------------------
+
+    private encodeSimulationOutput(encoder: GPUCommandEncoder, sim: SimulationState): void {
+        if (!sim.resample) {
+            encoder.copyTextureToTexture(
+                { texture: sim.statesTex[sim.current] }, { texture: sim.outputTex }, [this.width, this.height]
+            );
+            return;
+        }
+        const pass = encoder.beginComputePass();
+        pass.setPipeline(sim.resample.pipeline);
+        pass.setBindGroup(0, sim.resample.bindGroups[sim.current]);
+        pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+        pass.end();
+    }
+
+    private async createResample(
+        filter: "nearest" | "linear",
+        statesTex: [GPUTexture, GPUTexture],
+        outputTex: GPUTexture
+    ): Promise<SimulationState["resample"]> {
+        let pipelinePromise = this.resamplePipelines.get(filter);
+        if (!pipelinePromise) {
+            pipelinePromise = this.device.createComputePipelineAsync({
+                layout: "auto",
+                compute: {
+                    module: this.device.createShaderModule({ code: `
+                        @group(0) @binding(0) var src: texture_2d<f32>;
+                        @group(0) @binding(1) var samp: sampler;
+                        @group(0) @binding(2) var dst: texture_storage_2d<rgba16float, write>;
+
+                        @compute @workgroup_size(8, 8)
+                        fn main(@builtin(global_invocation_id) id: vec3u) {
+                            let size = textureDimensions(dst);
+                            if (id.x >= size.x || id.y >= size.y) { return; }
+                            let uv = (vec2f(id.xy) + 0.5) / vec2f(size);
+                            textureStore(dst, vec2i(id.xy), textureSampleLevel(src, samp, uv, 0.0));
+                        }` }),
+                },
+            });
+            this.resamplePipelines.set(filter, pipelinePromise);
+        }
+        let sampler = this.resampleSamplers.get(filter);
+        if (!sampler) {
+            // simulations wrap around, so filter across the edges too
+            sampler = this.device.createSampler({
+                magFilter: filter, minFilter: filter, addressModeU: "repeat", addressModeV: "repeat",
+            });
+            this.resampleSamplers.set(filter, sampler);
+        }
+        const pipeline = await pipelinePromise;
+        const bindGroup = (state: GPUTexture) => this.device.createBindGroup({
+            layout: pipeline.getBindGroupLayout(0),
+            entries: [
+                { binding: 0, resource: state.createView() },
+                { binding: 1, resource: sampler! },
+                { binding: 2, resource: outputTex.createView() },
+            ],
+        });
+        return { pipeline, bindGroups: [bindGroup(statesTex[0]), bindGroup(statesTex[1])] };
+    }
+
+    getSimulationSteps(nodeId: number): number {
+        return this.simNodesRecords.get(nodeId)?.steps ?? 0;
+    }
+
+    private invalidateFrom(nodeId: number): void {
+        for (const id of getAffectedNodes(this.plan, [nodeId])) {
+            this.validResults.delete(id);
+        }
+    }
+
+    // Re-runs the init shader now (steps = 0). Outputs refresh on the next updateTime().
+    reinitializeSimulation(encoder: GPUCommandEncoder, nodeId: number): void {
+        const sim = this.simNodesRecords.get(nodeId);
+        if (!sim) return;
+        const pass = encoder.beginComputePass();
+        pass.setPipeline(sim.initPipeline);
+        pass.setBindGroup(0, sim.initBindGroup);
+        pass.dispatchWorkgroups(Math.ceil(sim.simWidth / 8), Math.ceil(sim.simHeight / 8));
+        pass.end();
+        sim.current = 0;
+        sim.needsInit = false;
+        sim.bank = 0;
+        sim.steps = 0;
+        this.invalidateFrom(nodeId);
+    }
+
+    // Runs exactly `count` simulation steps (independent of time). Outputs refresh on the next updateTime().
+    stepSimulation(encoder: GPUCommandEncoder, nodeId: number, count: number): void {
+        const sim = this.simNodesRecords.get(nodeId);
+        if (!sim || count <= 0) return;
+        const pass = encoder.beginComputePass();
+        pass.setPipeline(sim.stepPipeline);
+        for (let i = 0; i < count; ++i) {
+            pass.setBindGroup(0, sim.stepBindGroups[sim.current]);
+            pass.dispatchWorkgroups(Math.ceil(sim.simWidth / 8), Math.ceil(sim.simHeight / 8));
+            sim.current = sim.current === 0 ? 1 : 0;
+        }
+        pass.end();
+        sim.steps += count;
+        this.invalidateFrom(nodeId);
+    }
+
     resetSim(id: number): void {
         const sim = this.simNodesRecords.get(id);
         if (!sim) return;

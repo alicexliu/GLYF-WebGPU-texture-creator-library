@@ -2,7 +2,8 @@ import { createElement, useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { displayFragSrc, fullscreenVertSrc } from "../shaders/shaders";
 
-const previewSize = 128;
+// canvas resolution of node thumbnails (shown at 218 × 218 CSS px, so this stays sharp on HiDPI)
+const previewSize = 256;
 const previews = new Map<number, GPUTexture>();
 const canvases = new Map<number, Set<HTMLCanvasElement>>();
 const contexts = new WeakMap<HTMLCanvasElement, GPUCanvasContext>();

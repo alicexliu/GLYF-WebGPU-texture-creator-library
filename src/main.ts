@@ -150,7 +150,8 @@ await updateGraph(Rete2Graph(editor));
 setupPngExport(
     device,
     () => Rete2Graph(editor),
-    () => (execution instanceof GraphExecution ? execution.time : 0)
+    () => (execution instanceof GraphExecution ? execution.time : 0),
+    () => (execution instanceof GraphExecution ? execution.width : 512)
 );
 
 // loader for gltf / image

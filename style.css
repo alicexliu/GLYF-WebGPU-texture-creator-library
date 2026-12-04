@@ -942,13 +942,14 @@ textarea {
 .rete-node-preview {
     display: block;
     box-sizing: border-box;
+    /* exactly square at any display scaling: no border in the box, edge drawn as an inset outline */
     width: 220px;
-    height: 128px;
+    height: 220px;
     margin-top: 0;
-    border: 1px solid var(--line-dark);
-    border-bottom: 0;
+    border: 0;
+    outline: 1px solid var(--line-dark);
+    outline-offset: -1px;
     background: var(--bg-0);
-    image-rendering: pixelated;
 }
 
 .rete-node-preview[hidden],
@@ -1406,37 +1407,10 @@ textarea {
     color: var(--text-3);
 }
 
-.xp-toggle {
-    flex: none;
-    height: 22px;
-    padding: 0 8px;
-    margin-left: auto;
-    border: 1px solid var(--line-dark);
-    border-radius: var(--r-control);
-    background: var(--bg-4);
-    box-shadow: var(--highlight);
-    color: var(--text-2);
-    font: 500 11px/20px var(--font-ui);
-    cursor: pointer;
-}
-
-.xp-toggle:hover {
-    background: var(--bg-5);
-    color: var(--text);
-}
-
-.xp-toggle[aria-pressed="true"] {
-    border-color: var(--accent-line);
-    background: var(--accent-tint);
-    color: var(--text);
-}
-
-.xp-toggle:focus-visible {
-    outline: none;
-    box-shadow: var(--focus);
-}
-
 .xp-note {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
     margin-top: 4px;
     color: var(--text-3);
 }

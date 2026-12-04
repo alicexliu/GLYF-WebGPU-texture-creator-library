@@ -3,9 +3,9 @@
 import type { Graph } from "../library/graph_types";
 import {
     ExportCancelled,
-    flipbookFilename,
     graphHasSimulation,
     runPngExport,
+    sequenceFilename,
     singleFrameFilename,
     type CancelToken,
     type ExportJob,
@@ -25,10 +25,7 @@ interface ExportSettings {
     frames: number;
     fps: number;
     timestampList: string;
-    autoGrid: boolean;
-    columns: number;
-    rows: number;
-    tileSize: number;
+    frameSize: number;
 }
 
 // kept between openings of the popover
@@ -44,15 +41,11 @@ const settings: ExportSettings = {
     frames: 16,
     fps: 12,
     timestampList: "0.0, 0.25, 0.5, 1.0, 2.5",
-    autoGrid: true,
-    columns: 4,
-    rows: 4,
-    tileSize: 512,
+    frameSize: 512,
 };
 
-const SAFE_DIMENSION = 8192;            // beyond this, many GPUs / browsers struggle
-const MAX_CANVAS_DIMENSION = 16384;     // Chrome / Firefox hard limit per side
-const MAX_CANVAS_AREA = 268_435_456;    // Chrome's 2D canvas area limit (16384²)
+// the zip is assembled in memory; warn when the raw pixel data gets large
+const LARGE_EXPORT_BYTES = 1024 ** 3;   // 1 GiB of RGBA8 pixels
 const MAX_FRAMES = 1024;
 
 interface ExportPlan {
@@ -60,15 +53,10 @@ interface ExportPlan {
     warning?: string;
     summary: string;
     detail: string;
-    job?: Omit<ExportJob, "graph">;
+    job?: Omit<ExportJob, "graph" | "simulationSize">;
 }
 
 const fmt = (t: number, digits = 3) => t.toFixed(digits);
-
-export function autoSquareGrid(count: number): { columns: number; rows: number } {
-    const columns = Math.max(1, Math.ceil(Math.sqrt(count)));
-    return { columns, rows: Math.max(1, Math.ceil(count / columns)) };
-}
 
 function parseTimestamps(text: string): { times: number[]; error?: string } {
     const parts = text.split(/[\s,;]+/).filter(Boolean);
@@ -112,7 +100,7 @@ function planExport(s: ExportSettings, currentTime: number): ExportPlan {
             summary: `${size} × ${size} px`,
             detail: `1 frame @ t = ${fmt(time, 2)} s`,
             job: {
-                times: [time], tileSize: size, columns: 1, rows: 1,
+                times: [time], size, output: "png",
                 filename: singleFrameFilename(time, size),
             },
         };
@@ -122,30 +110,23 @@ function planExport(s: ExportSettings, currentTime: number): ExportPlan {
     if (error) return { error, summary: "", detail: "" };
     if (times.length > MAX_FRAMES) return { error: `At most ${MAX_FRAMES} frames`, summary: "", detail: "" };
 
-    const { columns, rows } = s.autoGrid ? autoSquareGrid(times.length) : s;
-    const width = columns * s.tileSize;
-    const height = rows * s.tileSize;
-    const summary = `${width} × ${height} px — ${times.length} frame${times.length === 1 ? "" : "s"} @ ${s.tileSize}px/tile`;
+    const size = s.frameSize;
+    const count = times.length;
+    const summary = `${count} PNG${count === 1 ? "" : "s"} × ${size} × ${size} px → .zip`;
     const detail = range
-        ? `t = ${fmt(times[0])} … ${fmt(times[times.length - 1])} s · dt ${fmt(dt!, 4)} s`
+        ? `t = ${fmt(times[0])} … ${fmt(times[count - 1])} s · dt ${fmt(dt!, 4)} s`
         : `t = ${times.map(t => fmt(t, 2)).join(", ")} s`;
 
-    if (!(columns >= 1 && rows >= 1)) return { error: "Grid needs at least 1 × 1", summary, detail };
-    if (columns * rows < times.length) {
-        return { error: `${columns} × ${rows} grid holds ${columns * rows} of ${times.length} frames`, summary, detail };
-    }
-    if (width > MAX_CANVAS_DIMENSION || height > MAX_CANVAS_DIMENSION || width * height > MAX_CANVAS_AREA) {
-        return { error: `Too large: the browser caps images at ${MAX_CANVAS_DIMENSION} px per side`, summary, detail };
-    }
-    const warning = width > SAFE_DIMENSION || height > SAFE_DIMENSION
-        ? `Over ${SAFE_DIMENSION} × ${SAFE_DIMENSION} px: may be slow or fail on some GPUs and browsers`
+    const rawBytes = count * size * size * 4;
+    const warning = rawBytes > LARGE_EXPORT_BYTES
+        ? `Large export (~${(rawBytes / 1024 ** 3).toFixed(1)} GB of pixels before PNG compression): it is held in memory until the zip downloads`
         : undefined;
 
     return {
         summary, detail, warning,
         job: {
-            times, tileSize: s.tileSize, columns, rows,
-            filename: flipbookFilename(columns, rows, range, times.length),
+            times, size, output: "zip",
+            filename: sequenceFilename(size, count, range),
         },
     };
 }
@@ -236,26 +217,18 @@ const TEMPLATE = `
     <div class="xp-divider"></div>
 
     <div class="xp-row">
-      <span class="xp-label">Grid</span>
-      <div class="xp-inline">
-        <input class="xp-input xp-narrow" type="number" min="1" max="64" step="1" data-num="columns" aria-label="Columns">
-        <span class="xp-sep">×</span>
-        <input class="xp-input xp-narrow" type="number" min="1" max="64" step="1" data-num="rows" aria-label="Rows">
-        <button type="button" class="xp-toggle" data-action="auto-grid" title="Pick the tightest near-square grid for the frame count">Auto</button>
-      </div>
-    </div>
-    <div class="xp-row">
-      <span class="xp-label">Tile</span>
+      <span class="xp-label">Size</span>
       <div class="seg seg-mono">
-        <button type="button" data-set="tileSize" data-value="128">128</button>
-        <button type="button" data-set="tileSize" data-value="256">256</button>
-        <button type="button" data-set="tileSize" data-value="512">512</button>
-        <button type="button" data-set="tileSize" data-value="1024">1024</button>
+        <button type="button" data-set="frameSize" data-value="128">128</button>
+        <button type="button" data-set="frameSize" data-value="256">256</button>
+        <button type="button" data-set="frameSize" data-value="512">512</button>
+        <button type="button" data-set="frameSize" data-value="1024">1024</button>
+        <button type="button" data-set="frameSize" data-value="2048">2048</button>
       </div>
     </div>
   </section>
 
-  <div class="xp-note" data-sim-note hidden>Simulations are re-run from t = 0 for each export.</div>
+  <div class="xp-note" data-sim-note hidden>Simulations restart at t = 0 and run t × speed steps, so frames are evenly paced.</div>
 </fieldset>
 
 <div class="xp-summary">
@@ -279,7 +252,8 @@ const TEMPLATE = `
 export function setupPngExport(
     device: GPUDevice,
     getGraph: () => Graph | undefined,
-    getCurrentTime: () => number
+    getCurrentTime: () => number,
+    getSimulationSize: () => number
 ): void {
     const button = document.getElementById("exportPngButton") as HTMLButtonElement;
     const status = document.getElementById("exportStatus")!;
@@ -323,11 +297,6 @@ export function setupPngExport(
         const s = settings;
         const plan = planExport(s, getCurrentTime());
 
-        if (s.autoGrid && s.mode === "flipbook" && plan.job) {
-            s.columns = plan.job.columns;
-            s.rows = plan.job.rows;
-        }
-
         for (const el of popover.querySelectorAll<HTMLButtonElement>("[data-set]")) {
             const key = el.dataset.set as keyof ExportSettings;
             const active = String(s[key]) === el.dataset.value;
@@ -355,7 +324,6 @@ export function setupPngExport(
         const list = $<HTMLTextAreaElement>("[data-text]");
         if (list !== document.activeElement) list.value = s.timestampList;
 
-        $('[data-action="auto-grid"]').setAttribute("aria-pressed", String(s.autoGrid));
         $("[data-current-time]").textContent = `${getCurrentTime().toFixed(2)}s`;
 
         const graph = getGraph();
@@ -433,7 +401,6 @@ export function setupPngExport(
 
         switch (target.dataset.action) {
             case "close": close(); button.focus(); break;
-            case "auto-grid": settings.autoGrid = !settings.autoGrid; render(); break;
             case "cancel": if (running) running.cancelled = true; break;
             case "export": void startExport(); break;
         }
@@ -446,8 +413,6 @@ export function setupPngExport(
             if (el.value === "" || !Number.isFinite(value)) return;
             const key = el.dataset.num as keyof ExportSettings;
             (settings as unknown as Record<string, number>)[key] = value;
-            // editing the grid by hand switches Auto off
-            if (key === "columns" || key === "rows") settings.autoGrid = false;
         } else if (el.dataset.text) {
             settings.timestampList = el.value;
         }
@@ -477,9 +442,16 @@ export function setupPngExport(
         progressLabel.textContent = "Preparing…";
 
         try {
-            await runPngExport(device, { graph: structuredClone(graph), ...plan.job }, token, p => {
+            await runPngExport(device, {
+                graph: structuredClone(graph),
+                // simulations run at the preview's size so exports look like it at any resolution
+                simulationSize: getSimulationSize(),
+                ...plan.job,
+            }, token, p => {
                 progressBar.style.width = `${((p.frame - 1) / p.total) * 100}%`;
-                progressLabel.textContent = p.simulating
+                progressLabel.textContent = p.packing
+                    ? `Packing ${p.total} PNGs into .zip…`
+                    : p.simulating
                     ? `Simulating to t = ${p.time.toFixed(2)} s…`
                     : p.total > 1
                         ? `Rendering frame ${p.frame} / ${p.total}…`
