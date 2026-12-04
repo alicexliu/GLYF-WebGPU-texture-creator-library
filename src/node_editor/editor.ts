@@ -1,6 +1,6 @@
 import { NodeEditor, GetSchemes, ClassicPreset } from "rete";
-import { createElement, useEffect, useRef, useState } from "react";
-import type { HTMLProps, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from "react";
+import { createElement, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { css } from "styled-components";
 import { AreaPlugin } from "rete-area-plugin";
@@ -30,8 +30,58 @@ interface ContextMenuItem {
     subitems?: ContextMenuItem[];
 }
 
-function AutofocusContextMenuSearch(props: HTMLProps<HTMLInputElement>) {
-    return createElement(Presets.contextMenu.Search, { ...props, autoFocus: true });
+const chevronIcon = () => createElement(
+    "svg",
+    { className: "ctx-menu-chevron", viewBox: "0 0 16 16", width: 12, height: 12, "aria-hidden": true },
+    createElement("path", {
+        d: "M6 3.5 10.5 8 6 12.5",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 1.6,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+    })
+);
+
+const searchIcon = () => createElement(
+    "svg",
+    { className: "ctx-menu-search-icon", viewBox: "0 0 16 16", width: 14, height: 14, "aria-hidden": true },
+    createElement("circle", { cx: 7, cy: 7, r: 4.5, fill: "none", stroke: "currentColor", strokeWidth: 1.5 }),
+    createElement("path", { d: "m10.5 10.5 3 3", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" })
+);
+
+// Flyout panel; flips to the left side if it would run off the right edge of the window.
+function ContextSubmenu(props: { children: React.ReactNode }) {
+    const ref = useRef<HTMLDivElement>(null);
+    const [flip, setFlip] = useState(false);
+    const [shiftY, setShiftY] = useState(0);
+
+    useLayoutEffect(() => {
+        const element = ref.current;
+        if (!element) return;
+        const parent = element.parentElement?.closest(".ctx-menu");
+        const parentRect = parent?.getBoundingClientRect();
+        const width = element.offsetWidth;
+        if (parentRect && parentRect.right + 4 + width > window.innerWidth && parentRect.left - 4 - width >= 0) {
+            setFlip(true);
+        }
+        // slide up if the flyout would run past the bottom of the window
+        const rect = element.getBoundingClientRect();
+        const overflow = rect.bottom - (window.innerHeight - 8);
+        if (overflow > 0) setShiftY(Math.min(overflow, Math.max(0, rect.top - 8)));
+    }, []);
+
+    return createElement(
+        "div",
+        {
+            ref,
+            className: "ctx-menu ctx-menu-submenu",
+            "data-flip": flip ? "true" : "false",
+            role: "menu",
+            style: shiftY ? { top: `${-5 - shiftY}px` } : undefined,
+        },
+        props.children
+    );
 }
 
 function SearchableContextMenu(props: {
@@ -41,7 +91,12 @@ function SearchableContextMenu(props: {
 }) {
     const [query, setQuery] = useState("");
     const [activeCategory, setActiveCategory] = useState<string>();
+    // keyboard highlight: index into the flat list (search / action menus) or into the open submenu
+    const [flatIndex, setFlatIndex] = useState(-1);
+    const [subIndex, setSubIndex] = useState(-1);
     const hideTimeout = useRef<number | undefined>(undefined);
+    const menuRef = useRef<HTMLDivElement>(null);
+
     const search = query.trim().toLowerCase();
     const categories = props.items
         .map(category => {
@@ -56,82 +111,186 @@ function SearchableContextMenu(props: {
         })
         .filter(category => !search || category.visibleItems.length > 0);
     const isActionMenu = props.items.every(item => !item.subitems?.length);
-    const searchResults = categories.flatMap(category => category.visibleItems);
+    const flatMode = isActionMenu || search.length > 0;
+    const flatItems = isActionMenu
+        ? props.items.filter(item => !search || item.label.toLowerCase().includes(search))
+        : categories.flatMap(category => category.visibleItems);
+    const activeCategoryIndex = categories.findIndex(category => category.key === activeCategory);
+    const openSubitems = activeCategoryIndex >= 0 ? categories[activeCategoryIndex].visibleItems : [];
 
-    const createNodeItem = (item: ContextMenuItem) => createElement(
-        Presets.contextMenu.Item,
+    // keep the root menu inside the window when opened near the right / bottom edge
+    useLayoutEffect(() => {
+        const element = menuRef.current;
+        if (!element) return;
+        element.style.transform = "";
+        const rect = element.getBoundingClientRect();
+        const dx = Math.min(0, window.innerWidth - 8 - rect.right);
+        const dy = Math.min(0, window.innerHeight - 8 - rect.bottom);
+        if (dx || dy) element.style.transform = `translate(${dx}px, ${dy}px)`;
+    }, [search, flatMode]);
+
+    // without a search input, focus the menu itself so arrow keys / Escape still work
+    useEffect(() => {
+        if (!props.searchBar) menuRef.current?.focus({ preventScroll: true });
+    }, [props.searchBar]);
+
+    // keep the keyboard-highlighted row visible in the scrollable result list
+    useEffect(() => {
+        menuRef.current
+            ?.querySelector<HTMLElement>(".ctx-menu-list [data-highlighted='true']")
+            ?.scrollIntoView({ block: "nearest" });
+    }, [flatIndex]);
+
+    const runItem = (item: ContextMenuItem) => {
+        item.handler();
+        props.onHide();
+    };
+
+    const onKeyDown = (event: ReactKeyboardEvent) => {
+        const wrap = (i: number, n: number) => (i + n) % n;
+        let handled = true;
+
+        if (event.key === "Escape") {
+            props.onHide();
+        } else if (flatMode) {
+            const n = flatItems.length;
+            if (event.key === "ArrowDown" && n) setFlatIndex(i => wrap(i + 1, n));
+            else if (event.key === "ArrowUp" && n) setFlatIndex(i => wrap(i < 0 ? 0 : i - 1, n));
+            else if (event.key === "Enter") {
+                const item = flatItems[flatIndex] ?? (search ? flatItems[0] : undefined);
+                if (item) runItem(item);
+            } else handled = false;
+        } else {
+            const n = categories.length;
+            const inSubmenu = subIndex >= 0 && openSubitems.length > 0;
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                const step = event.key === "ArrowDown" ? 1 : -1;
+                if (inSubmenu) {
+                    setSubIndex(i => wrap(i + step, openSubitems.length));
+                } else if (n) {
+                    const next = activeCategoryIndex < 0
+                        ? (step > 0 ? 0 : n - 1)
+                        : wrap(activeCategoryIndex + step, n);
+                    setActiveCategory(categories[next].key);
+                }
+            } else if (event.key === "ArrowRight" && activeCategoryIndex >= 0 && openSubitems.length) {
+                setSubIndex(i => Math.max(i, 0));
+            } else if (event.key === "ArrowLeft" && inSubmenu) {
+                setSubIndex(-1);
+            } else if (event.key === "Enter") {
+                if (inSubmenu) runItem(openSubitems[subIndex]);
+                else if (activeCategoryIndex >= 0 && openSubitems.length) setSubIndex(0);
+            } else handled = false;
+        }
+
+        if (handled) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    };
+
+    const createNodeItem = (item: ContextMenuItem, highlighted: boolean, onHover: () => void) => createElement(
+        "div",
         {
             key: item.key,
-            hasSubitems: false,
+            className: "ctx-menu-item",
+            role: "menuitem",
+            "data-highlighted": highlighted ? "true" : "false",
             onPointerDown: (event: ReactPointerEvent) => event.stopPropagation(),
+            onPointerEnter: onHover,
             onClick: (event: ReactMouseEvent) => {
                 event.stopPropagation();
-                item.handler();
-                props.onHide();
+                runItem(item);
             },
             "data-testid": "context-menu-item",
         },
-        item.label
+        createElement("span", { className: "ctx-menu-label" }, item.label)
     );
 
     return createElement(
-        Presets.contextMenu.Menu,
+        "div",
         {
+            ref: menuRef,
+            className: "ctx-menu ctx-menu-root",
+            role: "menu",
+            tabIndex: -1,
             "data-testid": "context-menu",
+            onKeyDown,
             onMouseOver: () => window.clearTimeout(hideTimeout.current),
             onMouseLeave: () => {
                 window.clearTimeout(hideTimeout.current);
                 hideTimeout.current = window.setTimeout(props.onHide, 100);
             },
             onWheel: (event: ReactWheelEvent) => event.stopPropagation(),
+            onContextMenu: (event: ReactMouseEvent) => event.preventDefault(),
         },
         props.searchBar && createElement(
-            Presets.contextMenu.Common,
-            null,
-            createElement(AutofocusContextMenuSearch, {
+            "div",
+            { className: "ctx-menu-search" },
+            searchIcon(),
+            createElement("input", {
+                type: "text",
+                className: "ctx-menu-search-input",
+                placeholder: "Search nodes...",
+                autoFocus: true,
+                spellCheck: false,
+                autoComplete: "off",
                 value: query,
-                onChange: event => setQuery(event.currentTarget.value),
-                onPointerDown: event => event.stopPropagation(),
+                "aria-label": "Search nodes",
+                "data-testid": "context-menu-search-input",
+                onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                    setQuery(event.currentTarget.value);
+                    setFlatIndex(event.currentTarget.value.trim() ? 0 : -1);
+                },
+                onPointerDown: (event: ReactPointerEvent) => event.stopPropagation(),
                 onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
-                    if (event.key !== "Enter" || !search || isActionMenu) return;
-                    const firstResult = searchResults[0];
-                    if (!firstResult) return;
-
-                    event.preventDefault();
-                    event.stopPropagation();
-                    firstResult.handler();
-                    props.onHide();
+                    // menu navigation keys bubble up to the menu's handler (which stops them there);
+                    // everything else is plain text editing and must not reach canvas/document shortcuts
+                    const menuKeys = flatMode
+                        ? ["Escape", "Enter", "ArrowUp", "ArrowDown"]
+                        : ["Escape", "Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+                    if (!menuKeys.includes(event.key)) event.stopPropagation();
                 },
             })
         ),
-        isActionMenu
-            ? props.items
-                .filter(item => !search || item.label.toLowerCase().includes(search))
-                .map(createNodeItem)
-            : categories.map(category => search
-                ? createElement(
-                    "div",
-                    { key: category.key },
-                    category.visibleItems.map(createNodeItem)
-                )
-                : createElement(
-                    Presets.contextMenu.Item,
-                    {
-                        key: category.key,
-                        onPointerEnter: () => setActiveCategory(category.key),
-                        onPointerLeave: () => setActiveCategory(undefined),
-                        hasSubitems: Boolean(category.subitems?.length),
-                        onPointerDown: (event: ReactPointerEvent) => event.stopPropagation(),
+        flatMode
+            ? createElement(
+                "div",
+                { className: "ctx-menu-list" },
+                flatItems.length
+                    ? flatItems.map((item, i) => createNodeItem(item, i === flatIndex, () => setFlatIndex(i)))
+                    : createElement("div", { className: "ctx-menu-empty" }, "No matching nodes")
+            )
+            : categories.map((category, i) => createElement(
+                "div",
+                {
+                    key: category.key,
+                    className: "ctx-menu-item ctx-menu-category",
+                    role: "menuitem",
+                    "aria-haspopup": "menu",
+                    "aria-expanded": activeCategory === category.key,
+                    "data-active": activeCategory === category.key ? "true" : "false",
+                    onPointerEnter: () => {
+                        setActiveCategory(category.key);
+                        if (activeCategoryIndex !== i) setSubIndex(-1);
                     },
-                    category.label,
-                    activeCategory === category.key && category.subitems?.length
-                        ? createElement(
-                            Presets.contextMenu.Subitems,
-                            null,
-                            category.subitems.map(createNodeItem)
-                        )
-                        : null
-                ))
+                    onPointerLeave: () => {
+                        setActiveCategory(undefined);
+                        setSubIndex(-1);
+                    },
+                    onPointerDown: (event: ReactPointerEvent) => event.stopPropagation(),
+                },
+                createElement("span", { className: "ctx-menu-label" }, category.label),
+                category.subitems?.length ? chevronIcon() : null,
+                activeCategory === category.key && category.visibleItems.length
+                    ? createElement(
+                        ContextSubmenu,
+                        null,
+                        category.visibleItems.map((item, j) =>
+                            createNodeItem(item, j === subIndex, () => setSubIndex(j)))
+                    )
+                    : null
+            ))
     );
 }
 
