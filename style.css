@@ -1,8 +1,66 @@
+/* =====================================================================
+   GLYF editor — design tokens
+   4px grid · neutral zinc greys · one functional accent (amber)
+   ===================================================================== */
+
+:root {
+    /* surfaces, darkest → lightest */
+    --bg-0: #0e0e10;            /* preview well */
+    --bg-1: #111113;            /* graph canvas */
+    --bg-2: #18181b;            /* toolbar, panels, menus */
+    --bg-3: #1d1d21;            /* node body */
+    --bg-4: #222226;            /* node header, buttons */
+    --bg-5: #2a2a2f;            /* hover fill */
+    --field: #0f0f11;           /* recessed inputs */
+
+    /* structure */
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.12);
+    --line-dark: rgba(0, 0, 0, 0.55);
+    --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+
+    /* text */
+    --text: #e6e6e9;
+    --text-2: #a1a1a8;
+    --text-3: #6c6c74;
+
+    /* single functional accent */
+    --accent: #d97706;
+    --accent-hover: #e8850f;
+    --accent-press: #c26a05;
+    --accent-tint: rgba(217, 119, 6, 0.16);
+    --accent-line: rgba(217, 119, 6, 0.55);
+    --focus: 0 0 0 1px var(--accent);
+
+    /* data-type socket colours (muted, Blender-style) */
+    --sock-float: #9b9ba2;
+    --sock-int: #6f8f7b;
+    --sock-vec2: #7c8cae;
+    --sock-color: #c2a24c;
+
+    /* geometry */
+    --r-panel: 4px;
+    --r-control: 3px;
+
+    /* type */
+    --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", "Geist Mono", "SF Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+}
+
 html, body {
     margin: 0;
     height: 100%;
     overflow: hidden;
-    font-family: Inter, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    background: var(--bg-1);
+    color: var(--text);
+    font: 500 12px/16px var(--font-ui);
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+}
+
+body {
+    display: flex;
+    flex-direction: column;
 }
 
 button,
@@ -10,49 +68,196 @@ input,
 select,
 textarea {
     font: inherit;
+    color: inherit;
 }
 
-#app {
-    display: flex;
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+/* ---------- Shared control primitives ---------- */
+
+.btn,
+.dark-select,
+.rete-sim-button,
+.rete-toggle-control,
+#reservedPanel button,
+#reservedPanel select {
+    box-sizing: border-box;
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--line-dark);
+    border-radius: var(--r-control);
+    background: var(--bg-4);
+    box-shadow: var(--highlight);
+    color: var(--text);
+    font: 500 11px/20px var(--font-ui);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 80ms linear;
+}
+
+.btn:hover:not(:disabled),
+.dark-select:hover,
+.rete-sim-button:hover,
+.rete-toggle-control:hover,
+#reservedPanel button:hover {
+    background: var(--bg-5);
+}
+
+.btn:active:not(:disabled),
+.rete-sim-button:active,
+.rete-toggle-control:active,
+#reservedPanel button:active {
+    background: #1a1a1e;
+    box-shadow: none;
+}
+
+:is(.btn, .dark-select, .rete-sim-button, .rete-toggle-control, .rete-preview-toggle, .panel-header-button, #reservedPanel button, #reservedPanel select):focus-visible {
+    outline: none;
+    box-shadow: var(--focus);
+}
+
+.btn:disabled {
+    opacity: 0.5;
+    cursor: progress;
+}
+
+/* recessed numeric / text fields */
+.rete-number-input,
+.rete-slider-value,
+.rete-color-hex,
+.rete-parameter-control input[type="text"],
+.ctx-menu-search-input {
+    box-sizing: border-box;
     width: 100%;
-    height: 100%;
+    min-width: 0;
+    height: 22px;
+    padding: 0 6px;
+    border: 1px solid var(--line-dark);
+    border-radius: var(--r-control);
+    background: var(--field);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+    color: var(--text);
+    font: 400 11px/20px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    outline: none;
+}
+
+.rete-number-input:hover,
+.rete-slider-value:hover,
+.rete-color-hex:hover,
+.rete-parameter-control input[type="text"]:hover {
+    border-color: var(--line-strong);
+}
+
+.rete-number-input:focus,
+.rete-slider-value:focus,
+.rete-color-hex:focus,
+.rete-parameter-control input[type="text"]:focus,
+.ctx-menu-search-input:focus {
+    border-color: var(--accent-line);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), var(--focus);
+}
+
+/* =====================================================================
+   Toolbar
+   ===================================================================== */
+
+#toolbar {
+    box-sizing: border-box;
+    display: flex;
+    flex: 0 0 32px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    height: 32px;
+    padding: 0 4px 0 12px;
+    border-bottom: 1px solid var(--line-dark);
+    background: var(--bg-2);
+    box-shadow: var(--highlight);
+    user-select: none;
+}
+
+.toolbar-brand {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
     min-width: 0;
 }
 
-#rete {
-    position: relative;
-    flex: 3 1 0;
-    min-width: 140px;
-    height: 100%;
-    background: #1e1e1e;
-    overflow: hidden;
+.toolbar-title {
+    color: var(--text);
+    font: 600 11px/16px var(--font-mono);
+    letter-spacing: 0.06em;
 }
 
-.rete-export {
-    position: absolute;
-    right: 16px;
-    bottom: 16px;
-    z-index: 10;
+.toolbar-subtitle {
+    overflow: hidden;
+    color: var(--text-3);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.toolbar-actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
 }
+
+.toolbar-separator {
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: var(--line);
+}
+
+.btn-primary {
+    border-color: rgba(0, 0, 0, 0.6);
+    background: var(--accent);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    color: #111113;
+    font-weight: 600;
+}
+
+.btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+    background: var(--accent-press);
+}
+
+.btn-primary:focus-visible {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 1px var(--bg-2), 0 0 0 2px var(--accent);
+}
+
+/* ---------- Toast ---------- */
 
 #exportStatus {
     position: fixed;
-    top: 20px;
+    top: 40px;
     left: 50%;
-    z-index: 20;
-    padding: 10px 16px;
-    border: 1px solid #568a62;
-    border-radius: 6px;
-    background: #252525;
-    color: #eee;
-    font: inherit;
+    z-index: 200;
+    padding: 4px 12px;
+    border: 1px solid var(--line-strong);
+    border-left: 2px solid #3f8f5f;
+    border-radius: var(--r-panel);
+    background: var(--bg-2);
+    box-shadow: var(--highlight), 0 2px 6px rgba(0, 0, 0, 0.5);
+    color: var(--text);
+    font-size: 11px;
+    line-height: 16px;
     opacity: 0;
     pointer-events: none;
-    transform: translate(-50%, -8px);
-    transition: opacity 250ms ease, transform 250ms ease;
+    transform: translate(-50%, -4px);
+    transition: opacity 160ms ease, transform 160ms ease;
 }
 
 #exportStatus.visible {
@@ -61,89 +266,582 @@ textarea {
 }
 
 #exportStatus.error {
-    border-color: #a64c4c;
+    border-left-color: #b54848;
 }
 
-#importGlyfButton,
-#exportGlyfButton,
-#exportPngButton {
-    padding: 8px 12px;
-    border: 1px solid #666;
-    border-radius: 4px;
-    background: #333;
-    color: #fff;
-    cursor: pointer;
+/* =====================================================================
+   Workspace split
+   ===================================================================== */
+
+#app {
+    display: flex;
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
 }
 
-#importGlyfButton:hover,
-#exportGlyfButton:hover {
-    background: #444;
+#rete {
+    position: relative;
+    flex: 3 1 0;
+    min-width: 140px;
+    height: 100%;
+    overflow: hidden;
+    background: #121215;
+}
+
+/* engineering grid (SVG, see canvas_grid.ts): fills the editor behind Rete's content holder */
+.graph-grid {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
 }
 
 #mainWorkspace {
+    container-type: inline-size;
     display: flex;
     flex: 2 1 0;
     flex-direction: column;
     min-width: 220px;
     min-height: 0;
-    background: #1e1e1e;
+    background: var(--bg-2);
 }
 
+/* ---------- Panel headers ---------- */
+
+.panel-header {
+    box-sizing: border-box;
+    display: flex;
+    flex: 0 0 28px;
+    align-items: center;
+    gap: 8px;
+    height: 28px;
+    padding: 0 4px 0 8px;
+    border-bottom: 1px solid var(--line-dark);
+    background: var(--bg-2);
+    box-shadow: var(--highlight);
+    color: var(--text);
+    font-size: 11px;
+    user-select: none;
+}
+
+.panel-title {
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.panel-header-spacer {
+    flex: 1 1 0;
+}
+
+.panel-meta {
+    color: var(--text-3);
+    font: 400 11px/16px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.panel-header-button {
+    width: 100%;
+    margin: 0;
+    border-top: 0;
+    border-right: 0;
+    border-left: 0;
+    border-radius: 0;
+    text-align: left;
+    cursor: pointer;
+}
+
+.panel-header-button:hover {
+    background: var(--bg-4);
+}
+
+.panel-chevron {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    color: var(--text-3);
+    transition: transform 100ms linear;
+}
+
+.panel-header-button[aria-expanded="true"] .panel-chevron {
+    transform: rotate(90deg);
+}
+
+#previewHeader > * {
+    flex-shrink: 0;
+}
+
+#previewHeader .select-wrap {
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+#previewHeader .dark-select {
+    min-width: 0;
+    max-width: 100%;
+}
+
+@container (max-width: 380px) {
+    #previewResolution {
+        display: none;
+    }
+}
+
+@container (max-width: 280px) {
+    #previewHeader .panel-title {
+        display: none;
+    }
+}
+
+/* ---------- Dropdown ---------- */
+
+.select-wrap {
+    position: relative;
+    display: inline-flex;
+}
+
+.select-wrap::after {
+    content: "";
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 4px;
+    height: 4px;
+    border-right: 1px solid var(--text-2);
+    border-bottom: 1px solid var(--text-2);
+    transform: rotate(45deg);
+    pointer-events: none;
+}
+
+.dark-select {
+    padding: 0 24px 0 8px;
+    appearance: none;
+    color-scheme: dark;
+}
+
+.dark-select option {
+    background: var(--bg-2);
+    color: var(--text);
+}
+
+/* ---------- FPS readout ---------- */
+
+.fps-badge {
+    box-sizing: border-box;
+    min-width: 0;
+    height: 20px;
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-control);
+    background: rgba(17, 17, 19, 0.75);
+    color: var(--text-2);
+    font: 400 11px/18px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* ---------- Preview viewport ---------- */
+
 #canvasPane {
+    box-sizing: border-box;
     display: flex;
     flex: 3 1 0;
     align-items: center;
     justify-content: center;
     min-width: 0;
     min-height: 120px;
+    padding: 16px;
     overflow: hidden;
-    background: #1e1e1e;
+    background: var(--bg-0);
 }
 
 #mainCanvas {
     display: block;
+    border-radius: 0;
+    outline: 1px solid var(--line-strong);
+    outline-offset: 0;
+}
+
+/* ---------- Inspector ---------- */
+
+#inspectorPanel {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 80px;
+    background: var(--bg-2);
+}
+
+#inspectorPanel .panel-header-button {
+    border-bottom: 0;
+}
+
+#mainWorkspace[data-inspector="expanded"] #inspectorPanel .panel-header-button {
+    border-bottom: 1px solid var(--line-dark);
+}
+
+#mainWorkspace[data-inspector="collapsed"] #inspectorPanel {
+    flex: 0 0 auto;
+    min-height: 0;
+    border-top: 1px solid var(--line-dark);
+}
+
+#mainWorkspace[data-inspector="collapsed"] #canvasPane {
+    /* ignore the splitter's inline size while collapsed so the preview takes the full height */
+    flex: 1 1 0 !important;
+}
+
+#mainWorkspace[data-inspector="collapsed"] #previewPanelDivider,
+#mainWorkspace[data-inspector="collapsed"] #reservedPanel {
+    display: none;
 }
 
 #reservedPanel {
+    box-sizing: border-box;
     flex: 1 1 0;
-    min-height: 80px;
-    background: #1e1e1e;
+    min-height: 0;
+    overflow: auto;
+    padding: 8px;
+    color: var(--text-2);
+    font-size: 11px;
 }
 
+#reservedPanel:empty::before {
+    content: "Nothing to inspect.";
+    color: var(--text-3);
+}
+
+.cost-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+#reservedPanel table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+#reservedPanel th,
+#reservedPanel td {
+    height: 24px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+}
+
+#reservedPanel th {
+    color: var(--text-3);
+    font-weight: 500;
+}
+
+/* ---------- Splitters: hairline with an 8px grab area ---------- */
+
 .splitter {
-    flex: 0 0 6px;
-    z-index: 1;
-    background: #3a3a3a;
+    position: relative;
+    flex: 0 0 1px;
+    z-index: 5;
+    background: var(--line-dark);
     touch-action: none;
     user-select: none;
 }
 
-.splitter:hover,
-.splitter:focus-visible {
-    background: #568ac2;
-    outline: none;
+.splitter::after {
+    content: "";
+    position: absolute;
+    transition: background-color 80ms linear;
 }
 
 .vertical-splitter {
     cursor: col-resize;
 }
 
+.vertical-splitter::after {
+    top: 0;
+    bottom: 0;
+    left: -4px;
+    right: -4px;
+}
+
 .horizontal-splitter {
     cursor: row-resize;
 }
 
+.horizontal-splitter::after {
+    left: 0;
+    right: 0;
+    top: -4px;
+    bottom: -4px;
+}
+
+/* a 1px line shows on hover; amber while dragging or focused */
+.vertical-splitter:hover::after {
+    background: linear-gradient(to right, transparent 4px, rgba(255, 255, 255, 0.22) 4px, rgba(255, 255, 255, 0.22) 5px, transparent 5px);
+}
+
+.horizontal-splitter:hover::after {
+    background: linear-gradient(to bottom, transparent 4px, rgba(255, 255, 255, 0.22) 4px, rgba(255, 255, 255, 0.22) 5px, transparent 5px);
+}
+
+.splitter:active,
+.splitter:focus-visible {
+    background: var(--accent);
+    outline: none;
+}
+
+/* =====================================================================
+   Nodes
+   ===================================================================== */
+
+.rete-node-with-preview {
+    position: relative;
+    display: flex;
+    width: 220px;
+    min-width: 220px;
+    max-width: 220px;
+    flex-direction: column;
+    align-items: stretch;
+    border-radius: var(--r-panel);
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.6), 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+
+#rete .rete-node-with-preview [data-testid="node"] {
+    box-sizing: border-box;
+    width: 220px;
+    min-width: 220px;
+    height: auto;
+    min-height: 0;
+    padding-bottom: 4px;
+    overflow: hidden;
+    border: 1px solid var(--line-dark);
+    border-bottom: 0;
+    border-radius: var(--r-panel) var(--r-panel) 0 0;
+    background: var(--bg-3);
+    box-shadow: var(--highlight);
+    font-family: var(--font-ui);
+}
+
+#rete .rete-node-with-preview [data-testid="title"] {
+    box-sizing: border-box;
+    height: 28px;
+    min-height: 28px;
+    margin-bottom: 4px;
+    padding: 0 8px;
+    overflow: hidden;
+    border-bottom: 1px solid var(--line-dark);
+    background: var(--bg-4);
+    box-shadow: var(--highlight);
+    color: var(--text);
+    font: 600 12px/27px var(--font-ui);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* selection: amber hairline, title keeps its colour */
+.rete-node-with-preview[data-selected="true"] {
+    box-shadow: 0 0 0 1px var(--accent), 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+
+#rete .rete-node-with-preview[data-selected="true"] [data-testid="title"] {
+    color: var(--text);
+    background: #2a2622;
+}
+
+/* timing tags above each node */
+.rete-node-cpu-label,
+.rete-node-total-label {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 4px);
+    z-index: 2;
+    max-width: 180px;
+    height: 16px;
+    padding: 0 4px;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    background: rgba(17, 17, 19, 0.85);
+    color: var(--text-3);
+    font: 400 10px/14px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.rete-node-total-label {
+    color: var(--text-2);
+}
+
+.rete-node-cpu-label:empty,
+.rete-node-total-label:empty {
+    display: none;
+}
+
+/* rows: 24px high, sockets centred on the node edge.
+   Rows align to the top so the socket (24px footprint, centre 12px down) lines up with the
+   row's first line: a 24px title line, or the label line of an inline control (4px padding +
+   16px label). All row content is inset 12px from the node edges. */
+#rete .rete-node-with-preview .input,
+#rete .rete-node-with-preview .output {
+    display: flex;
+    align-items: flex-start;
+    min-height: 24px;
+}
+
+#rete .rete-node-with-preview .output {
+    justify-content: flex-end;
+}
+
+
+#rete .rete-node-with-preview .input-title,
+#rete .rete-node-with-preview .output-title {
+    margin: 0;
+    color: var(--text-2);
+    font: 500 11px/24px var(--font-ui);
+}
+
+/* the socket's inner half already takes 12px, so titles need no extra gap on that side */
+#rete .rete-node-with-preview .input-title {
+    margin-right: 12px;
+}
+
+#rete .rete-node-with-preview .output-title {
+    margin-left: 12px;
+}
+
+/* a slider's label line is the 22px value field, so its centre sits 3px lower */
+#rete .rete-node-with-preview .input:has(.rete-slider-control) > .input-socket {
+    margin-top: 3px;
+}
+
+#rete .rete-node-with-preview .output-socket {
+    margin-right: -12px;
+}
+
+#rete .rete-node-with-preview .input-socket {
+    margin-left: -12px;
+}
+
+/* Rete wraps each socket in inline spans; as inline boxes they sit on the text baseline and
+   gain descender space, pushing the dot ~1.5px low. Make them plain blocks. */
+#rete .rete-node-with-preview :is(.input-socket, .output-socket),
+#rete .rete-node-with-preview :is(.input-socket, .output-socket) > span {
+    display: block;
+    line-height: 0;
+}
+
+/* Rete's hover ring wrapper */
+#rete .rete-node-with-preview .output-socket > span > div,
+#rete .rete-node-with-preview .input-socket > span > div {
+    padding: 4px;
+    border-radius: 50%;
+}
+
+/* the socket dot itself: 10px, coloured by data type */
+#rete .rete-node-with-preview .output-socket div[title],
+#rete .rete-node-with-preview .input-socket div[title] {
+    box-sizing: border-box;
+    width: 10px;
+    height: 10px;
+    margin: 3px;
+    border: 1px solid rgba(0, 0, 0, 0.7);
+    border-radius: 50%;
+    background: var(--sock-float);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    transition: transform 80ms linear;
+}
+
+#rete .rete-node-with-preview :is(.input-socket, .output-socket) div[title="uint16"],
+#rete .rete-node-with-preview :is(.input-socket, .output-socket) div[title="uint32"] {
+    background: var(--sock-int);
+}
+
+#rete .rete-node-with-preview :is(.input-socket, .output-socket) div[title="vec2"] {
+    background: var(--sock-vec2);
+}
+
+#rete .rete-node-with-preview :is(.input-socket, .output-socket) div[title="vec3"],
+#rete .rete-node-with-preview :is(.input-socket, .output-socket) div[title="vec4"] {
+    background: var(--sock-color);
+}
+
+#rete .rete-node-with-preview .output-socket > span > div:hover div[title],
+#rete .rete-node-with-preview .input-socket > span > div:hover div[title] {
+    border-width: 1px;
+    transform: scale(1.3);
+}
+
+/* inline control that replaces an unconnected input's title */
+#rete .rete-node-with-preview .input-control {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    margin: 0 12px 0 0;
+}
+
+/* controls without a socket: same 12px inset as socket rows */
+#rete .rete-node-with-preview .control {
+    padding: 0 12px;
+}
+
+/* ---------- Parameter controls ---------- */
+
 .rete-parameter-control {
     display: flex;
+    box-sizing: border-box;
     flex-direction: column;
+    justify-content: center;
     gap: 4px;
-    padding: 4px 8px;
+    padding: 4px 0;
+}
+
+.rete-parameter-control.rete-sim-controls,
+.rete-parameter-control:has(> .rete-toggle-control) {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
 }
 
 .rete-parameter-label {
-    color: #ddd;
-    font-size: 12px;
+    color: var(--text-3);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 16px;
 }
 
+.rete-parameter-control:has(> .rete-toggle-control) .rete-parameter-label {
+    flex: 1;
+}
+
+.rete-sim-button {
+    flex: 1;
+}
+
+.rete-sim-button[data-state="paused"] {
+    border-color: var(--accent-line);
+    background: var(--accent-tint);
+}
+
+.rete-toggle-control {
+    min-width: 48px;
+    font-family: var(--font-mono);
+    font-weight: 400;
+}
+
+.rete-toggle-control[aria-pressed="true"] {
+    border-color: var(--accent-line);
+    background: var(--accent-tint);
+}
+
+/* slider: value field on the label row, 4px track below */
 .rete-slider-control {
     display: flex;
     width: 100%;
@@ -159,185 +857,110 @@ textarea {
     gap: 8px;
 }
 
+.rete-slider-value {
+    width: 64px;
+    flex: 0 0 64px;
+    text-align: right;
+}
+
 .rete-slider-control input[type="range"] {
     appearance: none;
     box-sizing: border-box;
-    width: calc(100% - 4px);
+    width: 100%;
     min-width: 0;
-    height: 6px;
-    margin: 9px 2px;
+    height: 4px;
+    margin: 4px 0;
     padding: 0;
-    border-radius: 999px;
+    border-radius: 2px;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5);
     cursor: pointer;
 }
 
 .rete-slider-control input[type="range"]::-webkit-slider-runnable-track {
-    height: 6px;
-    border-radius: 999px;
+    height: 4px;
     background: transparent;
 }
 
 .rete-slider-control input[type="range"]::-webkit-slider-thumb {
     appearance: none;
-    width: 16px;
-    height: 16px;
-    margin-top: -5px;
-    border: 2px solid #d7e5ff;
-    border-radius: 50%;
-    background: #7aa7e8;
-    box-shadow: 0 1px 3px #0009;
+    width: 8px;
+    height: 12px;
+    margin-top: -4px;
+    border: 1px solid rgba(0, 0, 0, 0.7);
+    border-radius: 2px;
+    background: #d4d4d8;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
 .rete-slider-control input[type="range"]::-moz-range-track {
-    height: 6px;
-    border-radius: 999px;
-    background: transparent;
-}
-
-.rete-slider-control input[type="range"]::-moz-range-progress {
-    height: 6px;
-    border-radius: 999px;
+    height: 4px;
     background: transparent;
 }
 
 .rete-slider-control input[type="range"]::-moz-range-thumb {
-    width: 12px;
+    width: 8px;
     height: 12px;
-    border: 2px solid #d7e5ff;
-    border-radius: 50%;
-    background: #7aa7e8;
-    box-shadow: 0 1px 3px #0009;
+    border: 1px solid rgba(0, 0, 0, 0.7);
+    border-radius: 2px;
+    background: #d4d4d8;
 }
 
 .rete-slider-control input[type="range"]:focus-visible {
-    outline: 2px solid #7aa7e8;
-    outline-offset: 2px;
+    outline: none;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5), var(--focus);
 }
 
-.rete-slider-value {
-    box-sizing: border-box;
-    width: 76px;
-    flex: 0 0 76px;
-    height: 26px;
-    padding: 3px 6px;
-    border: 1px solid #4f5968;
-    border-radius: 5px;
-    background: #252a33;
-    color: #e7edf7;
-    font: inherit;
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-}
-
-.rete-slider-value:focus-visible {
-    border-color: #7aa7e8;
-    outline: 2px solid #7aa7e8;
-    outline-offset: 1px;
-}
-
-.rete-number-input {
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-    height: 30px;
-    padding: 4px 6px;
-    border: 1px solid #666;
-    border-radius: 4px;
-    background: #333;
-    color: #fff;
-    font: inherit;
-}
-
-.rete-number-input:focus-visible {
-    border-color: #7aa7e8;
-    outline: 2px solid #7aa7e8;
-    outline-offset: 1px;
-}
-
+/* colour */
 .rete-color-inputs {
     display: flex;
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
-    flex-direction: column;
-    gap: 6px;
+    align-items: center;
+    gap: 4px;
 }
 
 .rete-color-picker {
     box-sizing: border-box;
-    width: 100%;
-    flex: 0 0 auto;
-    height: 30px;
+    flex: 0 0 32px;
+    width: 32px;
+    height: 22px;
     padding: 2px;
-    border: 1px solid #666;
-    border-radius: 4px;
-    background: #333;
+    border: 1px solid var(--line-dark);
+    border-radius: var(--r-control);
+    background: var(--field);
     cursor: pointer;
 }
 
+.rete-color-picker::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+
+.rete-color-picker::-webkit-color-swatch {
+    border: 0;
+    border-radius: 1px;
+}
+
+.rete-color-picker::-moz-color-swatch {
+    border: 0;
+    border-radius: 1px;
+}
+
+.rete-color-picker:focus-visible {
+    outline: none;
+    box-shadow: var(--focus);
+}
+
 .rete-color-hex {
-    box-sizing: border-box;
-    min-width: 0;
-    width: 100%;
-    height: 30px;
-    padding: 4px 6px;
-    border: 1px solid #666;
-    border-radius: 4px;
-    background: #333;
-    color: #fff;
-    font: inherit;
+    flex: 1;
+    text-transform: uppercase;
 }
 
-#reservedPanel {
-    box-sizing: border-box;
-    overflow: auto;
-    padding: 12px;
-    color: #ddd;
-    font-size: 12px;
-}
-
-.cost-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-}
-
-#reservedPanel table {
-    width: 100%;
-    border-collapse: collapse;
-    white-space: nowrap;
-}
-
-#reservedPanel th,
-#reservedPanel td {
-    padding: 6px;
-    text-align: left;
-    border-bottom: 1px solid #444;
-}
-
-#reservedPanel button,
-#reservedPanel select {
-    padding: 5px;
-    color: #eee;
-    background: #333;
-    border: 1px solid #666;
-}
-.rete-node-with-preview {
-    display: flex;
-    width: max-content;
-    flex-direction: column;
-    align-items: stretch;
-}
-
-.rete-node-with-preview > div:first-child {
-    border-radius: 10px 10px 0 0;
-    padding-bottom: 0;
-}
+/* ---------- Node thumbnail + collapse strip ---------- */
 
 .rete-node-preview-container {
     display: flex;
-    width: 100%;
+    width: 220px;
     min-width: 0;
     flex-direction: column;
 }
@@ -345,17 +968,17 @@ textarea {
 .rete-node-preview {
     display: block;
     box-sizing: border-box;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 1;
+    /* exactly square at any display scaling: no border in the box, edge drawn as an inset outline */
+    width: 220px;
+    height: 220px;
     margin-top: 0;
-    border: 2px solid #4e58bf;
-    border-top: 0;
-    border-bottom: 0;
-    background: #1e1e1e;
-    image-rendering: pixelated;
+    border: 0;
+    outline: 1px solid var(--line-dark);
+    outline-offset: -1px;
+    background: var(--bg-0);
 }
 
+.rete-node-preview[hidden],
 .rete-node-preview-container[data-collapsed="true"] .rete-node-preview {
     display: none;
 }
@@ -364,22 +987,26 @@ textarea {
     display: grid;
     box-sizing: border-box;
     width: 100%;
-    height: 26px;
+    height: 16px;
     place-items: center;
     padding: 0;
-    border: 2px solid #4e58bf;
-    border-top: 0;
-    border-radius: 0 0 8px 8px;
-    background: linear-gradient(180deg, #2c3340, #222733);
-    color: #c8d7f0;
+    border: 1px solid var(--line-dark);
+    border-radius: 0 0 var(--r-panel) var(--r-panel);
+    background: var(--bg-4);
+    box-shadow: var(--highlight);
+    color: var(--text-3);
     cursor: pointer;
-    transition: background 120ms ease, color 120ms ease;
+}
+
+.rete-preview-toggle:hover {
+    background: var(--bg-5);
+    color: var(--text);
 }
 
 .rete-preview-toggle-icon {
     display: block;
-    width: 15px;
-    height: 15px;
+    width: 10px;
+    height: 10px;
     fill: none;
     stroke: currentColor;
     stroke-linecap: round;
@@ -387,31 +1014,565 @@ textarea {
     stroke-width: 2px;
 }
 
-.rete-node-preview-container[data-collapsed="true"] .rete-preview-toggle,
-.rete-node-preview[hidden] + .rete-preview-toggle {
-    border-top-width: 2px;
+/* =====================================================================
+   Wires
+   ===================================================================== */
+
+#rete [data-testid="connection"] path {
+    stroke: #5c5c64;
+    stroke-width: 2px;
+    transition: stroke 80ms linear;
 }
 
-.rete-preview-toggle:hover {
-    background: #394456;
-    color: #fff;
+#rete [data-testid="connection"] path:hover {
+    stroke: #8a8a92;
 }
 
-.rete-preview-toggle:focus-visible {
+/* wires attached to a selected node (flag set in editor.ts) */
+#rete [data-active="true"] [data-testid="connection"] path {
+    stroke: var(--accent);
+}
+
+/* =====================================================================
+   Context menu (node picker)
+   ===================================================================== */
+
+/* the plugin's fixed-position wrapper: keep the menu above nodes and splitters */
+#rete > div:has(> span > .ctx-menu-root) {
+    z-index: 100;
+}
+
+.ctx-menu {
+    box-sizing: border-box;
+    width: 200px;
+    padding: 4px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-panel);
+    background: var(--bg-2);
+    box-shadow: var(--highlight), 0 0 0 1px rgba(0, 0, 0, 0.6), 0 4px 12px rgba(0, 0, 0, 0.45);
+    color: var(--text);
+    font-size: 12px;
+    line-height: 16px;
+    user-select: none;
+}
+
+.ctx-menu-root {
+    /* top-left corner just under the cursor so the pointer starts inside the menu */
+    margin: -8px 0 0 -8px;
+    outline: none;
+}
+
+.ctx-menu-submenu {
+    position: absolute;
     z-index: 1;
-    outline: 2px solid #7aa7e8;
-    outline-offset: 1px;
+    /* parent row is inset by 4px padding + 1px border: line our first row up with it */
+    top: -5px;
+    left: calc(100% + 4px + 4px);
+    cursor: default;
 }
 
-.rete-node-with-preview[data-selected="true"] .rete-node-preview,
-.rete-node-with-preview[data-selected="true"] .rete-preview-toggle {
-    border-color: #e3c000;
+.ctx-menu-submenu[data-flip="true"] {
+    left: auto;
+    right: calc(100% + 4px + 4px);
 }
 
-.rete-node-with-preview[data-selected="true"] .rete-preview-toggle {
-    color: #fff0a0;
+/* invisible bridge across the gap so the pointer can travel from row to flyout */
+.ctx-menu-submenu::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -10px;
+    width: 10px;
 }
 
-.rete-node-preview[hidden] {
+.ctx-menu-submenu[data-flip="true"]::before {
+    left: auto;
+    right: -10px;
+}
+
+.ctx-menu-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: var(--r-control);
+    background: transparent;
+    color: var(--text);
+    cursor: default;
+    white-space: nowrap;
+}
+
+.ctx-menu-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ctx-menu-item:hover,
+.ctx-menu-item[data-highlighted="true"] {
+    background: var(--bg-5);
+}
+
+.ctx-menu-category[data-active="true"] {
+    background: var(--accent-tint);
+}
+
+.ctx-menu-chevron {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    color: var(--text-3);
+}
+
+.ctx-menu-category[data-active="true"] .ctx-menu-chevron {
+    color: var(--accent);
+}
+
+.ctx-menu-search {
+    position: relative;
+    margin: -4px -4px 4px;
+    padding: 4px;
+    border-bottom: 1px solid var(--line-dark);
+}
+
+.ctx-menu-search-icon {
+    position: absolute;
+    top: 9px;
+    left: 10px;
+    width: 12px;
+    height: 12px;
+    color: var(--text-3);
+    pointer-events: none;
+}
+
+.ctx-menu-search-input {
+    height: 22px;
+    padding: 0 6px 0 22px;
+    font-family: var(--font-ui);
+    font-size: 12px;
+}
+
+.ctx-menu-search-input::placeholder {
+    color: var(--text-3);
+}
+
+.ctx-menu-list {
+    max-height: 288px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #3a3a40 transparent;
+}
+
+.ctx-menu-empty {
+    height: 24px;
+    padding: 0 8px;
+    color: var(--text-3);
+    line-height: 24px;
+}
+
+/* =====================================================================
+   Export popover
+   ===================================================================== */
+
+.export-popover {
+    position: fixed;
+    z-index: 150;
+    box-sizing: border-box;
+    width: 336px;
+    border: 1px solid #2e2e36;
+    border-radius: var(--r-panel);
+    background: #18181b;
+    box-shadow: var(--highlight), 0 0 0 1px rgba(0, 0, 0, 0.6), 0 4px 12px rgba(0, 0, 0, 0.45);
+    color: var(--text);
+    font-size: 11px;
+    line-height: 16px;
+}
+
+.export-popover[hidden] {
     display: none;
+}
+
+.export-popover [hidden] {
+    display: none !important;
+}
+
+.xp-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.xp-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    border-bottom: 1px solid var(--line-dark);
+}
+
+.xp-head > .seg {
+    flex: 1;
+}
+
+.xp-head > .seg[data-disabled] {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.xp-close {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-control);
+    background: transparent;
+    color: var(--text-3);
+    cursor: pointer;
+}
+
+.xp-close:hover {
+    background: var(--bg-5);
+    color: var(--text);
+}
+
+.xp-close:focus-visible {
+    outline: none;
+    box-shadow: var(--focus);
+}
+
+.xp-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 8px;
+    border: 0;
+    min-width: 0;
+}
+
+.xp-body:disabled {
+    opacity: 0.55;
+}
+
+.xp-body section,
+.xp-body section > div:not(.xp-row) {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.xp-row {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    min-height: 24px;
+}
+
+.xp-row-top {
+    align-items: start;
+}
+
+.xp-row-top .xp-label {
+    padding-top: 3px;
+}
+
+.xp-label {
+    color: var(--text-3);
+    font-weight: 500;
+}
+
+.xp-divider {
+    height: 1px;
+    margin: 4px -8px;
+    background: var(--line);
+}
+
+.xp-pair,
+.xp-inline {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+.xp-pair > .xp-field {
+    flex: 1;
+}
+
+.xp-sep {
+    color: var(--text-3);
+    font-family: var(--font-mono);
+}
+
+/* numeric field with a unit suffix */
+.xp-field {
+    position: relative;
+    display: flex;
+    min-width: 0;
+}
+
+.xp-field > .xp-input {
+    padding-right: 28px;
+}
+
+.xp-unit {
+    position: absolute;
+    top: 0;
+    right: 6px;
+    color: var(--text-3);
+    font: 400 11px/22px var(--font-mono);
+    pointer-events: none;
+}
+
+.xp-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 22px;
+    padding: 0 6px;
+    border: 1px solid var(--line-dark);
+    border-radius: var(--r-control);
+    background: var(--field);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+    color: var(--text);
+    font: 400 11px/20px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    outline: none;
+    appearance: textfield;
+    -moz-appearance: textfield;
+}
+
+.xp-input::-webkit-outer-spin-button,
+.xp-input::-webkit-inner-spin-button {
+    margin: 0;
+    -webkit-appearance: none;
+}
+
+.xp-input:hover {
+    border-color: var(--line-strong);
+}
+
+.xp-input:focus {
+    border-color: var(--accent-line);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), var(--focus);
+}
+
+.xp-narrow {
+    flex: 0 0 48px;
+    width: 48px;
+    text-align: center;
+}
+
+.xp-textarea {
+    height: auto;
+    min-height: 44px;
+    padding: 3px 6px;
+    resize: vertical;
+    line-height: 18px;
+}
+
+/* segmented control */
+.seg {
+    display: flex;
+    min-width: 0;
+    padding: 1px;
+    border: 1px solid var(--line-dark);
+    border-radius: var(--r-control);
+    background: var(--field);
+}
+
+.seg > button {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 20px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--text-2);
+    font: 500 11px/20px var(--font-ui);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.seg > button:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.seg > button[aria-pressed="true"],
+.seg > button[aria-selected="true"] {
+    background: var(--bg-5);
+    box-shadow: var(--highlight), 0 0 0 1px rgba(0, 0, 0, 0.4);
+    color: var(--text);
+}
+
+.seg > button:focus-visible {
+    outline: none;
+    box-shadow: var(--focus);
+}
+
+.seg-mono > button {
+    font-family: var(--font-mono);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+
+.seg-chips {
+    flex: 1;
+}
+
+.seg [data-current-time] {
+    margin-left: 4px;
+    color: var(--text-3);
+}
+
+.xp-note {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 4px;
+    color: var(--text-3);
+}
+
+/* summary */
+.xp-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px;
+    border-top: 1px solid var(--line-dark);
+    background: var(--bg-1);
+}
+
+.xp-summary-main {
+    color: var(--text);
+}
+
+.xp-summary-detail {
+    overflow: hidden;
+    color: var(--text-3);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.xp-message:empty {
+    display: none;
+}
+
+.xp-message[data-level="warning"] {
+    color: #e0a050;
+}
+
+.xp-message[data-level="error"] {
+    color: #e07070;
+}
+
+/* progress */
+.xp-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 8px 0;
+    color: var(--text-2);
+}
+
+.xp-progress-track {
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--field);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+
+.xp-progress-bar {
+    width: 0;
+    height: 100%;
+    background: var(--accent);
+    transition: width 120ms linear;
+}
+
+/* footer */
+.xp-foot {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px;
+}
+
+.xp-filename {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-3);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.xp-foot .btn {
+    flex: none;
+    min-width: 64px;
+}
+
+.btn-primary[aria-expanded="true"] {
+    background: var(--accent-press);
+}
+
+/* ---------- Socket data types next to input/output names ----------
+   The socket dot carries its type in a title attribute (float32, uint32, vec2…); show it as a
+   small tag after the label: on the input title, or on the inline control's label when an
+   unconnected input shows a control instead of a title. */
+
+#rete .rete-node-with-preview .input:has(> .input-socket div[title]) .input-title::after,
+#rete .rete-node-with-preview .input:has(> .input-socket div[title]) .input-control .rete-parameter-label::after,
+#rete .rete-node-with-preview .output:has(> .output-socket div[title]) .output-title::after {
+    margin-left: 6px;
+    font: 400 10px/1 var(--font-mono);
+    letter-spacing: 0;
+    opacity: 0.9;
+}
+
+/* float */
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="float32"]) .input-title::after,
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="float32"]) .input-control .rete-parameter-label::after,
+#rete .rete-node-with-preview .output:has(> .output-socket div[title="float32"]) .output-title::after {
+    content: "float";
+    color: var(--sock-float);
+}
+
+/* integers */
+#rete .rete-node-with-preview .input:has(> .input-socket :is(div[title="uint16"], div[title="uint32"])) .input-title::after,
+#rete .rete-node-with-preview .input:has(> .input-socket :is(div[title="uint16"], div[title="uint32"])) .input-control .rete-parameter-label::after,
+#rete .rete-node-with-preview .output:has(> .output-socket :is(div[title="uint16"], div[title="uint32"])) .output-title::after {
+    content: "int";
+    color: var(--sock-int);
+}
+
+/* vec2 */
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="vec2"]) .input-title::after,
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="vec2"]) .input-control .rete-parameter-label::after,
+#rete .rete-node-with-preview .output:has(> .output-socket div[title="vec2"]) .output-title::after {
+    content: "vec2";
+    color: var(--sock-vec2);
+}
+
+/* vec3 / vec4 (colours) */
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="vec3"]) .input-title::after,
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="vec3"]) .input-control .rete-parameter-label::after,
+#rete .rete-node-with-preview .output:has(> .output-socket div[title="vec3"]) .output-title::after {
+    content: "vec3";
+    color: var(--sock-color);
+}
+
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="vec4"]) .input-title::after,
+#rete .rete-node-with-preview .input:has(> .input-socket div[title="vec4"]) .input-control .rete-parameter-label::after,
+#rete .rete-node-with-preview .output:has(> .output-socket div[title="vec4"]) .output-title::after {
+    content: "vec4";
+    color: var(--sock-color);
 }

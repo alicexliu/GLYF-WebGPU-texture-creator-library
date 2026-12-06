@@ -87,6 +87,9 @@ export interface NodeDefinition {
     evaluateUniform?: (args: GraphValue[], time: number) => GraphValue;
     evaluateUniformOutputs?: (args: GraphValue[], time: number) => GraphValue[];
     simulation?: boolean; 
+    // how a simulation's state is resampled when it runs at a different size than the graph:
+    // "nearest" keeps discrete cells crisp, "linear" suits continuous fields (default)
+    simulationFilter?: "nearest" | "linear";
 }
 
 // NODE DEFINITIONS 
@@ -464,6 +467,7 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
             { name: "out", type: dataTypes.FLOAT32 }
         ],
         simulation: true,
+        simulationFilter: "nearest",
     },
     [NodeType.CyclicCA]: {
         typeId: NodeType.CyclicCA,
@@ -479,6 +483,7 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
             { name: "out", type: dataTypes.FLOAT32 }
         ],
         simulation: true,
+        simulationFilter: "nearest",
     },
     [NodeType.ReactionDiffusion]: {
         typeId: NodeType.ReactionDiffusion,
@@ -493,5 +498,6 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
             { name: "out", type: dataTypes.FLOAT32 }
         ],
         simulation: true,
+        simulationFilter: "linear",
     }
 };

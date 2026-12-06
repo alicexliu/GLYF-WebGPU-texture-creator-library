@@ -41,6 +41,7 @@ export function buildNodeShader(def: NodeDefinition, nodeWGSL: string,
     const outType = def.packedOutputType ?? def.outputs[0].type.type;
     const paramN = Math.max(def.parameters.length, 1);
 
+    const simulationMode = mode === "init" || mode === "step";
     const bindings: string[] = []; // ex. @group(0) @binding(2) ... 
     const reads: string[] = []; // ex. let size = ... 
     const args: string[] = ["uv"]; // ex. node(uv, size ... )
@@ -56,7 +57,11 @@ export function buildNodeShader(def: NodeDefinition, nodeWGSL: string,
 
             const fallbackForUV = param.name == "uv" && type == "vec2" ? "vec4f(uv, 0.0, 1.0)" : `params.values[${i}]`;
             // select socket tex or param, depending on connection 
-            reads.push(`let sampled${i} = textureLoad(in${i}, pixel, 0);`);
+            // a simulation may run at a different size than its inputs: map our pixel onto theirs
+            const inputPixel = simulationMode
+                ? `vec2i(vec2f(pixel) * vec2f(textureDimensions(in${i})) / vec2f(size))`
+                : "pixel";
+            reads.push(`let sampled${i} = textureLoad(in${i}, ${inputPixel}, 0);`);
             reads.push(`let selected${i} = select(sampled${i}, vec4f(sampled${i}[u32(max(params.connected[${i}].y - 1.0, 0.0))], 0.0, 0.0, 1.0), params.connected[${i}].y > 0.5);`);
             reads.push(`let raw${i} = select(${fallbackForUV}, selected${i}, params.connected[${i}].x > 0.5);`);
         }

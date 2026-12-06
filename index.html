@@ -9,15 +9,21 @@
   </head>
 
   <body>
-    <div id="app">
-      <div id="rete">
-        <div class="rete-export">
-          <input id="importGlyfInput" type="file" accept=".glyf,application/octet-stream" hidden>
-          <button id="importGlyfButton" type="button">Import GLYF</button>
-          <button id="exportGlyfButton" type="button">Export to GLYF</button>
-          <button id="exportPngButton" type="button">Export 4K PNG</button>
-        </div>
+    <header id="toolbar" role="toolbar" aria-label="Project actions">
+      <div class="toolbar-brand">
+        <span class="toolbar-title">GLYF</span>
+        <span class="toolbar-subtitle">Texture Graph</span>
       </div>
+      <div class="toolbar-actions">
+        <input id="importGlyfInput" type="file" accept=".glyf,application/octet-stream" hidden>
+        <button id="importGlyfButton" class="btn btn-secondary" type="button">Import GLYF</button>
+        <button id="exportGlyfButton" class="btn btn-secondary" type="button">Export to GLYF</button>
+        <span class="toolbar-separator" aria-hidden="true"></span>
+        <button id="exportPngButton" class="btn btn-primary" type="button">Export PNG</button>
+      </div>
+    </header>
+    <div id="app">
+      <div id="rete"></div>
       <div
         id="editorPreviewDivider"
         class="splitter vertical-splitter"
@@ -26,7 +32,17 @@
         aria-label="Resize node editor and preview"
         tabindex="0"
       ></div>
-      <main id="mainWorkspace">
+      <main id="mainWorkspace" data-inspector="collapsed">
+        <div id="previewHeader" class="panel-header">
+          <span class="panel-title">Preview</span>
+          <label class="select-wrap">
+            <span class="visually-hidden">Preview mode</span>
+            <select id="renderModeSelect" class="dark-select"></select>
+          </label>
+          <span class="panel-header-spacer"></span>
+          <span id="previewResolution" class="panel-meta" title="Output texture resolution"></span>
+          <span id="fpsBadge" class="fps-badge" title="Preview frame rate">-- FPS</span>
+        </div>
         <div id="canvasPane">
           <canvas id="mainCanvas" aria-label="WebGPU texture preview"></canvas>
         </div>
@@ -35,53 +51,16 @@
           class="splitter horizontal-splitter"
           role="separator"
           aria-orientation="horizontal"
-          aria-label="Resize preview and reserved panel"
+          aria-label="Resize preview and inspector"
           tabindex="0"
         ></div>
-        <div id="reservedPanel" aria-label="Node execution costs">
-          <div class="cost-controls">
-            <label>
-              Backend
-              <select id="backendMode">
-                <option value="specialized">CPU Graph evaluation</option>
-                <option value="interpreter">GPU Graph evaluation</option>
-              </select>
-            </label>
-            <label>
-              Caching
-              <select id="cacheMode">
-                <option value="static">Static intermediate caching</option>
-                <option value="outputs">No intermediate caching</option>
-                <option value="adaptive">Cost-based caching</option>
-              </select>
-            </label>
-            <label>
-              Max cache size
-              <input id="cacheMaxSize" type="range" min="0" max="16" step="2" value="2" disabled>
-              <output id="cacheMaxSizeValue" for="cacheMaxSize">2 MB</output>
-            </label>
-
-            <button id="profileCosts" type="button">
-              Measure costs
-            </button>
-          </div>
-
-          <p id="costSummary"></p>
-          <p id="costStatus" role="status"></p>
-
-          <table>
-            <thead>
-              <tr>
-                <th>Node</th>
-                <th>Updates</th>
-                <th>Sample time (ms)</th>
-                <th>Image (MiB)</th>
-                <th>State</th>
-              </tr>
-            </thead>
-            <tbody id="costRows"></tbody>
-          </table>
-        </div>
+        <section id="inspectorPanel" aria-label="Inspector">
+          <button id="inspectorToggle" class="panel-header panel-header-button" type="button" aria-expanded="false" aria-controls="reservedPanel">
+            <svg class="panel-chevron" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="panel-title">Inspector</span>
+          </button>
+          <div id="reservedPanel" aria-label="Inspector content"></div>
+        </section>
       </main>
     </div>
     <div id="exportStatus" role="status" aria-live="polite"></div>

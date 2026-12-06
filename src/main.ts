@@ -1,5 +1,3 @@
-import Stats from 'stats.js';
-import { GUI } from 'dat.gui';
 
 import { initWebGPU, Renderer, canvasFormat, device } from './node_editor/renderer';
 import { TextureRenderer } from './node_editor/texture_render';
@@ -9,108 +7,48 @@ import { Camera } from './stage/camera';
 import { Stage } from './stage/stage';
 import { createEditor } from './node_editor/editor';
 import { graphEditNode } from './node_editor/graph_edit_node';
-import { Rete2Graph, setupPngExport } from './node_editor/import_export';
+import { Rete2Graph } from './node_editor/import_export';
+import { setupPngExport } from './node_editor/export_dialog';
 import { Graph } from './library/graph_types';
 import { GraphExecution } from './library/parser/graph_execution';
 import { GPUGraphExecution } from './library/parser/gpu_graph_execution';
 import { setupResizableLayout } from './layout';
-import { setNodePreviewTextures } from './node_editor/node_preview';
-import { applyMaxCacheSize } from './library/parser/node_cost';
-
-
-const profileButton = document.getElementById("profileCosts") as HTMLButtonElement;
-const cacheMode = document.getElementById("cacheMode") as HTMLSelectElement;
-const cacheMaxSize = document.getElementById("cacheMaxSize") as HTMLInputElement;
-const cacheMaxSizeValue = document.getElementById("cacheMaxSizeValue") as HTMLOutputElement;
-
-const backendMode = document.getElementById("backendMode") as HTMLSelectElement;
-const costRows = document.getElementById("costRows")!;
-const costSummary = document.getElementById("costSummary")!;
-const costStatus = document.getElementById("costStatus")!;
+import { FpsMeter } from './ui/fps_meter';
+import { refreshNodePreviews, setNodePreviewTextures } from './node_editor/node_preview';
 
 let execution: GraphExecution | GPUGraphExecution;
 let graphUpdates: Promise<boolean> = Promise.resolve(true);
+let pendingGraphUpdate: Graph | null = null;
+let graphUpdateTimer: number | undefined;
+let nodeProfileTimer: number | undefined;
 
 function applyCacheMode(): void {
     if (execution instanceof GraphExecution) {
-        cacheMaxSize.disabled = cacheMode.value != "adaptive";
-        cacheMaxSizeValue.value = `${cacheMaxSize.value} MB`;
-
-        if (cacheMode.value == "adaptive") {
-            applyMaxCacheSize([execution], cacheMaxSize.valueAsNumber * 1024 * 1024);
-        } else {
-            execution.setCachedNodes(
-                cacheMode.value === "static" ? undefined : new Set()
-            );
-        }
+        execution.setCachedNodes(undefined);
     }
 }
 
-async function profileCurrentGraph(): Promise<boolean> {
-    try {
-        if (execution instanceof GraphExecution) {
-            await execution.profileNodeCosts();
-            applyCacheMode();
-        }
-        await execution.profileGraphCost();
-        costStatus.textContent =
-            (execution instanceof GraphExecution ? "CPU Graph evaluation: " : "GPU Graph evaluation: ") +
-            execution.graphTimeMs!.toFixed(4) + " ms.";
-
-        return true;
-    } catch (error) {
-        costStatus.textContent = "Profiling failed; see the console.";
-        console.error(error);
-        return false;
-    } finally {
-        profileButton.disabled = false;
-        updateCostPanel();
-    }
-}
-
-// Queues profiling after pending graph edits
-function queueCostProfile(): void {
-    profileButton.disabled = true;
-    costStatus.textContent = "Measuring...";
-    graphUpdates = graphUpdates.then(profileCurrentGraph);
-}
-
-// Refreshes the table without rebuilding the editor or renderer
-function updateCostPanel(): void {
-    if (!execution) {
-        return;
-    }
-
-    const interpreter = execution instanceof GPUGraphExecution;
-    cacheMode.disabled = interpreter;
-    costSummary.textContent =
-        (interpreter ? "GPU Graph evaluation" : "CPU Graph evaluation") +
-        ": last evaluation: " + execution.lastDispatchCount +
-        " GPU dispatches. Allocated images: " +
-        (execution.allocatedImageBytes / 1048576).toFixed(2) + " MiB.";
-
-    costRows.replaceChildren();
+function updateNodeLabels(): void {
     if (!(execution instanceof GraphExecution)) {
         return;
     }
 
+    graphEditNode.setTotalTextureTime(execution.graphTimeMs);
+    const totalLabel = document.querySelector<HTMLElement>(
+        `[data-node-id="${execution.outputNodeId}"] .rete-node-total-label`
+    );
+    if (totalLabel) {
+        totalLabel.textContent = graphEditNode.getTotalTextureTime();
+    }
+
     for (const row of execution.getNodeCosts()) {
-        const tr = document.createElement("tr");
-        const cells = [
-            "#" + row.id + " " + row.name,
-            row.dynamic ? "Dynamic" : "Static",
-            row.warmTime == null ? "Not measured" : row.warmTime.toFixed(4),
-            row.space == 0 ? "—" : (row.space / 1048576).toFixed(2),
-            row.state,
-        ];
-
-        for (const value of cells) {
-            const td = document.createElement("td");
-            td.textContent = value;
-            tr.append(td);
+        graphEditNode.setCpuTime(row.id, row.cpu ? row.warmTime : null);
+        const label = document.querySelector<HTMLElement>(
+            `[data-node-id="${row.id}"] .rete-node-cpu-label`
+        );
+        if (label) {
+            label.textContent = graphEditNode.getCpuTime(row.id);
         }
-
-        costRows.append(tr);
     }
 }
 
@@ -118,9 +56,23 @@ async function applyGraphUpdate(graph: Graph, mode: string): Promise<boolean> {
     try {
         if (mode === "specialized" && execution instanceof GraphExecution && execution.updateGraph(graph)) {
             setNodePreviewTextures(device, canvasFormat, execution.nodePreviews);
-            await execution.profileCacheCosts();
+            const encoder = device.createCommandEncoder();
+            const updatedPreviewIds = execution.updateTime(encoder, execution.time);
+            device.queue.submit([encoder.finish()]);
+            await device.queue.onSubmittedWorkDone();
+            refreshNodePreviews(updatedPreviewIds);
             applyCacheMode();
-            costStatus.textContent = "";
+            updateNodeLabels();
+
+            if (nodeProfileTimer !== undefined) {
+                window.clearTimeout(nodeProfileTimer);
+            }
+            nodeProfileTimer = window.setTimeout(async () => {
+                if (!(execution instanceof GraphExecution)) return;
+                await execution.profileNodeCosts();
+                await execution.profileGraphCost();
+                updateNodeLabels();
+            }, 180);
             return true;
         }
 
@@ -141,23 +93,39 @@ async function applyGraphUpdate(graph: Graph, mode: string): Promise<boolean> {
             setRenderer();
         }
         old?.destroy();
-        costStatus.textContent = "";
-        updateCostPanel();
+        if (execution instanceof GraphExecution) {
+            await execution.profileNodeCosts();
+            await execution.profileGraphCost();
+        }
+        updateNodeLabels();
         return true;
     } catch (e) {
         console.error("Error executing graph:", e);
-        backendMode.value = execution instanceof GPUGraphExecution ? "interpreter" : "specialized";
-        costStatus.textContent = (e instanceof Error ? e.message : String(e)) +
-            ". Keeping the previous preview.";
         return false;
     }
 }
 
 async function updateGraph(graph: Graph): Promise<boolean> {
-    const snapshot = structuredClone(graph);
-    const mode = backendMode.value;
-    graphUpdates = graphUpdates.then(() => applyGraphUpdate(snapshot, mode));
-    return graphUpdates;
+    pendingGraphUpdate = structuredClone(graph);
+
+    if (graphUpdateTimer !== undefined) {
+        window.clearTimeout(graphUpdateTimer);
+    }
+
+    return new Promise<boolean>(resolve => {
+        graphUpdateTimer = window.setTimeout(() => {
+            graphUpdateTimer = undefined;
+            const snapshot = pendingGraphUpdate;
+            pendingGraphUpdate = null;
+            if (!snapshot) {
+                resolve(true);
+                return;
+            }
+
+            graphUpdates = graphUpdates.then(() => applyGraphUpdate(snapshot, "specialized"));
+            void graphUpdates.then(resolve, () => resolve(false));
+        }, 16);
+    });
 }
 
 // get the GPU adapter + device
@@ -178,7 +146,13 @@ graphEditNode.onSimCommand = (id, command) => {
 };
 ready = true;
 await updateGraph(Rete2Graph(editor));
-setupPngExport(device, () => Rete2Graph(editor));
+// export renders on its own execution; "current time" is read from the live one
+setupPngExport(
+    device,
+    () => Rete2Graph(editor),
+    () => (execution instanceof GraphExecution ? execution.time : 0),
+    () => (execution instanceof GraphExecution ? execution.width : 512)
+);
 
 // loader for gltf / image
 setupLoaders();
@@ -188,11 +162,9 @@ let scene = new Scene();
 
 const camera = new Camera();
 
-const stats = new Stats();
-stats.showPanel(0);
-document.body.appendChild(stats.dom);
+// frame-rate readout in the preview header (replaces the stats.js overlay)
+const stats = new FpsMeter(document.getElementById("fpsBadge")!);
 
-const gui = new GUI();
 
 const stage = new Stage(scene, camera, stats);
 
@@ -203,12 +175,44 @@ const renderModes = {
     normal: 'Normal map',
     normalSphere: 'Normal mapped sphere',
 };
+const renderModeLabels: Record<string, string> = {
+    [renderModes.texture]: 'Texture',
+    [renderModes.sphere]: 'Sphere',
+    [renderModes.normal]: 'Normal map',
+    [renderModes.normalSphere]: 'Normal-mapped sphere',
+};
 const renderMode = { mode: renderModes.texture };
-const renderModeController = gui.add(renderMode, 'mode', renderModes);
+
+// preview-mode dropdown in the preview header (replaces the dat.gui panel)
+const renderModeSelect = document.getElementById("renderModeSelect") as HTMLSelectElement;
+for (const value of Object.values(renderModes)) {
+    renderModeSelect.add(new Option(renderModeLabels[value] ?? value, value));
+}
+renderModeSelect.value = renderMode.mode;
+
+// "1024 × 1024 · 54%": output resolution and how large it is drawn in the viewport
+const previewResolution = document.getElementById("previewResolution")!;
+const mainCanvas = document.getElementById("mainCanvas") as HTMLCanvasElement;
+let previewTextureSize: [number, number] | undefined;
+let previewIsFlat = true; // zoom % is only meaningful for the flat texture views
+function updatePreviewInfo() {
+    if (!previewTextureSize) {
+        previewResolution.textContent = "";
+        return;
+    }
+    const [width, height] = previewTextureSize;
+    const shown = mainCanvas.getBoundingClientRect().width * (window.devicePixelRatio || 1);
+    const zoom = width > 0 ? Math.round((shown / width) * 100) : 0;
+    previewResolution.textContent = previewIsFlat
+        ? `${width} × ${height} · ${zoom}%`
+        : `${width} × ${height}`;
+}
+new ResizeObserver(updatePreviewInfo).observe(mainCanvas);
 const spherePosition = { x: 0.5, y: 0.5, radius: 1, yaw: 0, pitch: 0 };
 
 function setRenderer(mode: string = renderMode.mode) {
     renderMode.mode = mode;
+    renderModeSelect.value = mode;
     renderer?.stop();
 
     const texture = execution.outputs.get("albedo");
@@ -221,6 +225,9 @@ function setRenderer(mode: string = renderMode.mode) {
     }
 
     const spherePreview = mode === renderModes.sphere || mode === renderModes.normalSphere;
+    previewTextureSize = [texture.width, texture.height];
+    previewIsFlat = !spherePreview;
+    updatePreviewInfo();
     renderer = new TextureRenderer(
         stage,
         mode === renderModes.normal || mode === renderModes.normalSphere ? normalTexture : texture,
@@ -232,14 +239,9 @@ function setRenderer(mode: string = renderMode.mode) {
     );
 }
 
-renderModeController.onChange(setRenderer);
+renderModeSelect.addEventListener("change", () => setRenderer(renderModeSelect.value));
 
 setRenderer();
 
-profileButton.addEventListener("click", queueCostProfile);
-cacheMode.addEventListener("change", applyCacheMode);
-cacheMaxSize.addEventListener("input", applyCacheMode);
-backendMode.addEventListener("change", () => { void updateGraph(Rete2Graph(editor)); });
-
-updateCostPanel();
-setInterval(updateCostPanel, 250);
+updateNodeLabels();
+setInterval(updateNodeLabels, 250);
