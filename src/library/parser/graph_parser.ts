@@ -25,6 +25,8 @@ import multiply3WGSL from "../node_shaders/combine/multiply3.cs.wgsl?raw";
 import smoothStepWGSL from "../node_shaders/combine/smoothstep.cs.wgsl?raw";
 import oneMinusWGSL from "../node_shaders/combine/one_minus.cs.wgsl?raw";
 import gradientWGSL from "../node_shaders/generate/gradient.cs.wgsl?raw";
+import stripesWGSL from "../node_shaders/generate/stripes.cs.wgsl?raw";
+import bricksWGSL from "../node_shaders/generate/bricks.cs.wgsl?raw";
 import clampWGSL from "../node_shaders/combine/clamp.cs.wgsl?raw";
 import cellAutomataWGSL from "../node_shaders/simulation/cellautomata.cs.wgsl?raw";
 import cyclicCAWGSL from "../node_shaders/simulation/cyclic_ca.cs.wgsl?raw";
@@ -57,6 +59,8 @@ export const nodeWGSL = {
     [NodeType.Smoothstep]: {name: "smoothstep", source: smoothStepWGSL},
     [NodeType.OneMinus]: {name: "one_minus", source: oneMinusWGSL},
     [NodeType.Gradient]: {name: "gradient", source: gradientWGSL},
+    [NodeType.Stripes]: {name: "stripes", source: stripesWGSL},
+    [NodeType.Bricks]: {name: "bricks", source: bricksWGSL},
     [NodeType.Clamp]: {name: "clamp", source: clampWGSL},
     [NodeType.CellAutomata]: {name: "cell_automata", source: cellAutomataWGSL},
     [NodeType.CyclicCA]: {name: "cyclic_ca", source: cyclicCAWGSL},

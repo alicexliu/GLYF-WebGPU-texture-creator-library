@@ -583,6 +583,8 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
             nodeMenuItem(NodeType.Color),
             nodeMenuItem(NodeType.Constant),
             nodeMenuItem(NodeType.Gradient),
+            nodeMenuItem(NodeType.Stripes),
+            nodeMenuItem(NodeType.Bricks),
             nodeMenuItem(NodeType.PerlinNoise),
             nodeMenuItem(NodeType.WorleyNoise),
             nodeMenuItem(NodeType.FbmNoise),

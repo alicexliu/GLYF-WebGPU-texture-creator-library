@@ -70,7 +70,8 @@ export enum NodeType {
     CyclicCA = 29,
     ReactionDiffusion = 30,
     Fract = 31,
-
+    Stripes = 32,
+    Bricks = 33,
 }
 
 export interface NodeDefinition {
@@ -512,5 +513,28 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
             { name: "out", type: dataTypes.VEC3 }
         ],
         evaluateUniform: ([x]) => toVec4CPU(x).slice(0, 3).map(v => v - Math.floor(v)),
+    },
+    [NodeType.Stripes]: {
+        typeId: NodeType.Stripes,
+        name: "Stripes",
+        parameters: [
+            { name: "uv", type: dataTypes.VEC2, socket: true, default: [0, 0] },
+            { name: "count", type: dataTypes.FLOAT32, socket: true, default: 8.0 },
+            { name: "width", type: dataTypes.FLOAT32, socket: true, default: 0.5 }
+        ],
+        outputs: [
+            { name: "out", type: dataTypes.FLOAT32 }
+        ],
+    },
+    [NodeType.Bricks]: {
+        typeId: NodeType.Bricks,
+        name: "Bricks",
+        parameters: [
+            { name: "uv", type: dataTypes.VEC2, socket: true, default: [0, 0] },
+            { name: "scale", type: dataTypes.VEC2, socket: true, default: [10.0, 10.0] }
+        ],
+        outputs: [
+            { name: "out", type: dataTypes.FLOAT32 }
+        ],
     }
 };
