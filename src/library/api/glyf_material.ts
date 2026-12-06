@@ -103,17 +103,23 @@ export class GlyfMaterial {
     }
 
     async buildGeneration(pending: PendingGeneration, reqId: number): Promise<boolean> {
+        if (reqId !== this.requestId || this.destroyed) {
+            return false;
+        }
+        const old = this.execution;
         let candidate: GraphExecution;
 
         try {
-            candidate = await GraphExecution.create(
-                this.device,
-                this.graph,
-                pending.width,
-                pending.height,
-                false,
-                this.currTime
-            );
+            // to avoid making a new graph execution each time
+            candidate = old?.tryResize(pending.width, pending.height) 
+                ? old : await GraphExecution.create(
+                    this.device,
+                    this.graph,
+                    pending.width,
+                    pending.height,
+                    false,
+                    this.currTime
+                );
         } catch (error) {
             if (reqId !== this.requestId || this.destroyed) {
                 return false;
@@ -125,19 +131,22 @@ export class GlyfMaterial {
 
         // new request was made after this one
         if (reqId !== this.requestId || this.destroyed) {
-            candidate.destroy();
+            if (candidate !== old) {
+                candidate.destroy();
+            }
             return false;
         }
 
         // swap
-        const old = this.execution;
         this.execution = candidate;
         this.currLod = pending.level;
         this.pendingGeneration = null;
         this.views.clear();
 
         // destroy old
-        old?.destroy();
+        if (old !== candidate) {
+            old?.destroy();
+        }
 
         for (const listener of this.listeners) {
             try {

@@ -30,7 +30,7 @@ export class GraphExecution {
     private readonly pipelines = new Map<NodeType, GPUComputePipeline>();
     private readonly buffers: GPUBuffer[] = [];
     private readonly allocatedTextures: GPUTexture[] = [];
-    private readonly default: GPUTexture;
+    private default?: GPUTexture;
     private readonly timeBuffer: GPUBuffer;
 
     // regular nodes records
@@ -63,6 +63,7 @@ export class GraphExecution {
 
     // ordered stages to execute on subsequent updates
     private runtimeSteps: ((encoder: GPUCommandEncoder, frameDelta: number) => void)[] = [];
+    private lodPass?: FusedPass;
 
     isProfiling = false;
     profileMs = 0;
@@ -71,13 +72,12 @@ export class GraphExecution {
 
     private constructor(
         private readonly device: GPUDevice,
-        public readonly width: number,
-        public readonly height: number,
+        public width: number,
+        public height: number,
         private readonly enablePreviews: boolean,
         initialTime: number
     ) {
         this.currentTime = initialTime;
-        this.default = this.createTexture(width, height);
         this.timeBuffer = this.device.createBuffer({
             size: 4,//f32
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
@@ -150,6 +150,8 @@ export class GraphExecution {
         this.simNodesRecords.clear();
         this.simPipelines.clear();
         this.runtimeSteps.length = 0;
+        this.lodPass = undefined;
+        this.default = undefined;
     }
 
     // Creates a new output texture on GPU
@@ -272,7 +274,7 @@ export class GraphExecution {
         // input tex(2,3...)
         for (let i = 0; i < def.parameters.length; ++i) {
             if (def.parameters[i].socket) {
-                const input = inputs.get(i) ?? this.default;
+                const input = inputs.get(i) ?? (this.default??= this.createTexture(this.width, this.height));
                 entries.push({binding: inputBinding(i), resource: input.createView()});
             }
         }
@@ -348,7 +350,7 @@ export class GraphExecution {
             // // input tex(2,3...)
             for (let i = 0; i < def.parameters.length; ++i) {
                 if (def.parameters[i].socket) {
-                    const input = inputs.get(i) ?? this.default;
+                    const input = inputs.get(i) ?? (this.default ??= this.createTexture(this.width, this.height));
                     result.push({binding: inputBinding(i), resource: input.createView()});
                 }
             }
@@ -659,7 +661,7 @@ export class GraphExecution {
         // if none of the nodes were invalidated we dont need to run the stage again
         if (fused.nodes.every(node => this.validResults.has(node.id))) {
             return;
-        }
+        } 
 
         // get the current cpu vals and upload them as vec4s
         for (let i = 0; i < fused.readValues.length; i++) {
@@ -706,7 +708,9 @@ export class GraphExecution {
         const pass = encoder.beginComputePass();
         pass.setPipeline(fused.pipeline);
         pass.setBindGroup(0, fused.bindGroup);
-        pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+        // variable width and height in lod 
+        const { width, height } = fused.outputs[0];
+        pass.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(height / 8));
         pass.end();
 
         this.lastDispatchCount++;
@@ -797,6 +801,74 @@ export class GraphExecution {
         return true;
     }
 
+    // Change the resolution of a fused material for LOD without recompiling its shader
+    tryResize(width: number, height: number): boolean {
+        const fused = this.lodPass;
+
+        // only supported if the graph was fused into a single shader
+        // NOTE: we aren't really LODing simulation nodes bc upsampling is underconstrained problem, 
+        // so this is fine (single shader fused in api <==> no sim nodes)
+        if (!fused) {
+            return false;
+        }
+        // no work to do yay
+        if (width === this.width && height === this.height) {
+            return true;
+        }
+
+        const max = this.device.limits.maxTextureDimension2D;
+        if (!Number.isInteger(width) || !Number.isInteger(height) ||
+            width < 1 || height < 1 || width > max || height > max) {
+            throw new Error("Invalid dimensions for texture");
+        }
+
+        const oldOutputs = fused.outputs;
+        const allocationStart = this.allocatedTextures.length;
+
+        try {
+            // reuse the pipeline and params, only replace the output textures
+            fused.outputs = oldOutputs.map(() => this.createTexture(width, height));
+            fused.bindGroup = undefined;
+
+            // invalidate the output so updateTime reruns the shader
+            // even though time itself hasnt changed
+            this.validResults.delete(this.plan.graph.outputNodeId);
+
+            const encoder = this.device.createCommandEncoder();
+            this.updateTime(encoder, this.currentTime);
+            this.device.queue.submit([encoder.finish()]);
+        } catch (e) {
+            // keep the old textures if resizing fails
+            for (const texture of this.allocatedTextures.splice(allocationStart)) {
+                texture.destroy();
+            }
+
+            fused.outputs = oldOutputs;
+            fused.bindGroup = undefined;
+            this.validResults.clear();
+            throw e;
+        }
+
+        this.width = width;
+        this.height = height;
+
+        this.outputs.set("albedo", fused.outputs[0]);
+        this.outputs.set("normal", fused.outputs[1]);
+
+        // free the textures from the previous LOD
+        for (const texture of oldOutputs) {
+            const i = this.allocatedTextures.indexOf(texture);
+            if (i !== -1) {
+                this.allocatedTextures.splice(i, 1);
+            }
+            texture.destroy();
+        }
+
+        this.graphTimeMs = null;
+
+        return true;
+    }
+
     // Execute the graph by fusing nodes between simulations into single shaders
     private async runFused(): Promise<void> {
         this.lastDispatchCount = 0;
@@ -829,6 +901,11 @@ export class GraphExecution {
             if (!stage.simulation) {
                 // compile a single shader for all the nodes in this stage
                 const fused = await this.prepareFusedPass(stage.nodes, stage.exports);
+
+                // can reuse the shader for different LODs if there are no simulations
+                if (stages.length === 1) {
+                    this.lodPass = fused;
+                }
 
                 this.encodeFusedPass(encoder, fused);
                 this.runtimeSteps.push(encoder => this.encodeFusedPass(encoder, fused));
