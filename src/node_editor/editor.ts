@@ -648,6 +648,7 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
             nodeMenuItem(NodeType.Invert),
             nodeMenuItem(NodeType.Blend),
             nodeMenuItem(NodeType.Smoothstep),
+            nodeMenuItem(NodeType.Fract),
 
         ]],
         ["Vectors", [

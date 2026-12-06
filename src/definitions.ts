@@ -65,9 +65,12 @@ export enum NodeType {
     OneMinus = 26,
     Gradient = 27,
     Clamp = 25,
+    // sim 
     CellAutomata = 28,
     CyclicCA = 29,
-    ReactionDiffusion = 30
+    ReactionDiffusion = 30,
+    Fract = 31,
+
 }
 
 export interface NodeDefinition {
@@ -498,5 +501,16 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
         ],
         simulation: true,
         simulationFilter: "linear",
+    },
+    [NodeType.Fract]: {
+        typeId: NodeType.Fract,
+        name: "Fract",
+        parameters: [
+            { name: "x", type: dataTypes.VEC3, socket: true, default: [0.0, 0.0, 0.0] }
+        ],
+        outputs: [
+            { name: "out", type: dataTypes.VEC3 }
+        ],
+        evaluateUniform: ([x]) => toVec4CPU(x).slice(0, 3).map(v => v - Math.floor(v)),
     }
 };
