@@ -102,7 +102,9 @@ function SearchableContextMenu(props: {
     const categories = props.items
         .map(category => {
             const items = category.subitems ?? [];
-            const matchesCategory = search.length > 0 && category.label.toLowerCase().includes(search);
+            // a category name only counts when the query starts it ("ma" -> Math), otherwise short
+            // queries like "in" or "ul" would pull in whole unrelated categories (Generators, Simulation)
+            const matchesCategory = search.length > 0 && category.label.toLowerCase().startsWith(search);
             return {
                 ...category,
                 visibleItems: search && !matchesCategory
@@ -115,7 +117,9 @@ function SearchableContextMenu(props: {
     const flatMode = isActionMenu || search.length > 0;
     const flatItems = isActionMenu
         ? props.items.filter(item => !search || item.label.toLowerCase().includes(search))
-        : categories.flatMap(category => category.visibleItems);
+        // item keys are only unique inside their category (the preset numbers them 0, 1, 2 ...), so
+        // prefix them: duplicate React keys in the flat list left stale, duplicated rows behind
+        : categories.flatMap(category => category.visibleItems.map(item => ({ ...item, key: `${category.key}/${item.key}` })));
     const activeCategoryIndex = categories.findIndex(category => category.key === activeCategory);
     const openSubitems = activeCategoryIndex >= 0 ? categories[activeCategoryIndex].visibleItems : [];
 
