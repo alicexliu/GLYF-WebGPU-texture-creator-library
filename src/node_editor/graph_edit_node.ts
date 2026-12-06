@@ -154,7 +154,7 @@ export class graphEditNode extends ClassicPreset.Node {
                         throw new Error(`${def.name}.${param.name}: toggle value must be numeric`);
                     }
                     control = new ToggleControl(parameterValue, value => update(i, value));
-                } else if (this.typeId === NodeType.Color && param.name === "color") {
+                } else if (param.color) {
                     if (!Array.isArray(parameterValue) || parameterValue.length !== 4 ||
                         !parameterValue.every(Number.isFinite)) {
                         throw new Error(`${def.name}.${param.name}: color value must be a vec4`);

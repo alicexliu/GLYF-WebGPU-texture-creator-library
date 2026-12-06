@@ -79,6 +79,7 @@ export interface NodeDefinition {
         socket?: boolean;
         default?: GraphValue;
         toggle?: boolean;
+        color?: boolean; // vec4 edited with a colour picker (RGB; alpha is kept)
         range?: { min: number; max: number; step?: number };
     }>;
     outputs: Array<{ name: string; type: { size: number; type: string; } }>;
@@ -130,7 +131,7 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
         typeId: NodeType.Color,
         name: "Color",
         parameters: [
-            { name: "color", type: dataTypes.VEC4, default: [0.0, 0.0, 0.0, 1.0] },
+            { name: "color", type: dataTypes.VEC4, default: [0.0, 0.0, 0.0, 1.0], color: true },
         ],
         outputs: [
             { name: "out", type: dataTypes.VEC4 }
@@ -152,8 +153,8 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
         typeId: NodeType.Gradient,
         name: "Gradient",
         parameters: [
-            { name: "start", type: dataTypes.VEC4, socket: true, default: [0.0, 0.0, 0.0, 1.0] },
-            { name: "end", type: dataTypes.VEC4, socket: true, default: [1.0, 1.0, 1.0, 1.0] },
+            { name: "start", type: dataTypes.VEC4, socket: true, default: [0.0, 0.0, 0.0, 1.0], color: true },
+            { name: "end", type: dataTypes.VEC4, socket: true, default: [1.0, 1.0, 1.0, 1.0], color: true },
             { name: "direction", type: dataTypes.VEC2, socket: true, default: [1.0, 0.0] },
             { name: "intensity", type: dataTypes.FLOAT32, socket: true, default: 1.0 }
         ],
