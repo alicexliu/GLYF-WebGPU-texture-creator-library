@@ -72,6 +72,7 @@ export enum NodeType {
     Fract = 31,
     Stripes = 32,
     Bricks = 33,
+    Remap = 34,
 }
 
 export interface NodeDefinition {
@@ -536,5 +537,26 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
         outputs: [
             { name: "out", type: dataTypes.FLOAT32 }
         ],
+    },
+    [NodeType.Remap]: {
+        typeId: NodeType.Remap,
+        name: "Remap",
+        parameters: [
+            { name: "x", type: dataTypes.FLOAT32, socket: true, default: 0.5 },
+            { name: "inMin", type: dataTypes.FLOAT32, socket: true, default: 0.0 },
+            { name: "inMax", type: dataTypes.FLOAT32, socket: true, default: 1.0 },
+            { name: "outMin", type: dataTypes.FLOAT32, socket: true, default: 0.0 },
+            { name: "outMax", type: dataTypes.FLOAT32, socket: true, default: 1.0 },
+            { name: "clamp", type: dataTypes.UINT32, default: 1 }
+        ],
+        outputs: [
+            { name: "out", type: dataTypes.FLOAT32 }
+        ],
+        evaluateUniform: ([x, inMin, inMax, outMin, outMax, clampOut]) => {
+            const range = asFloat(inMax) - asFloat(inMin);
+            let t = range === 0 ? 0 : (asFloat(x) - asFloat(inMin)) / range;
+            if (asFloat(clampOut) > 0.5) t = Math.min(Math.max(t, 0), 1);
+            return asFloat(outMin) + t * (asFloat(outMax) - asFloat(outMin));
+        },
     }
 };

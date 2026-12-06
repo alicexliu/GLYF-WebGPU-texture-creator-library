@@ -32,6 +32,7 @@ import cellAutomataWGSL from "../node_shaders/simulation/cellautomata.cs.wgsl?ra
 import cyclicCAWGSL from "../node_shaders/simulation/cyclic_ca.cs.wgsl?raw";
 import reactionDiffusionWGSL from "../node_shaders/simulation/reaction_diffusion.cs.wgsl?raw";
 import fractWGSL from "../node_shaders/combine/fract.cs.wgsl?raw";
+import remapWGSL from "../node_shaders/combine/remap.cs.wgsl?raw";
 import { nodeDefinitions, NodeType } from "../../definitions";
 
 export const nodeWGSL = {
@@ -66,6 +67,7 @@ export const nodeWGSL = {
     [NodeType.CyclicCA]: {name: "cyclic_ca", source: cyclicCAWGSL},
     [NodeType.ReactionDiffusion]: {name: "reaction_diffusion", source: reactionDiffusionWGSL},
     [NodeType.Fract]: {name: "fract", source: fractWGSL},
+    [NodeType.Remap]: {name: "remap", source: remapWGSL},
 };
 
 // dfs node visit helper for tarjan's
