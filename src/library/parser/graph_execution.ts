@@ -4,6 +4,7 @@ import { asFloat, buildNodeShader, fromVec4, packParams, toVec4, toVec4CPU } fro
 import { compileGraph, evaluateUniformNode, getAffectedNodes, getInputChannels, getInputs, getValues, nodeWGSL, selectStaticNodes, topoSort } from "./graph_parser";
 import { inputBinding, PARAMS_BINDING, OUTPUT_BINDING, timeBinding, stateBinding } from "../bindings";
 import { CacheCandidateNode, estimateNodeCost, measureGraphCost, measureNodeDispatches } from "./node_cost";
+import { TextureBudget } from "./texture_budget";
 
 
 interface SimulationState {
@@ -64,6 +65,7 @@ export class GraphExecution {
     // ordered stages to execute on subsequent updates
     private runtimeSteps: ((encoder: GPUCommandEncoder, frameDelta: number) => void)[] = [];
     private lodPass?: FusedPass;
+    private fusedCache?: { pass: FusedPass; exports: GraphNode[] };
 
     isProfiling = false;
     profileMs = 0;
@@ -75,7 +77,8 @@ export class GraphExecution {
         public width: number,
         public height: number,
         private readonly enablePreviews: boolean,
-        initialTime: number
+        initialTime: number,
+        private readonly textureBudget?: TextureBudget
     ) {
         this.currentTime = initialTime;
         this.timeBuffer = this.device.createBuffer({
@@ -95,7 +98,12 @@ export class GraphExecution {
         height = 512,
         enablePreviews = true,
         initialTime = 0,
-        { profileCache = true }: { profileCache?: boolean } = {}
+        { profileCache = true, textureBudget, fuse = true, fusedCacheIds = new Set<number>() }: {
+            profileCache?: boolean,
+            textureBudget?: TextureBudget,
+            fuse?: boolean,
+            fusedCacheIds?: ReadonlySet<number>
+        } = {}
     ): Promise<GraphExecution> {
         if (
             !Number.isInteger(width) || !Number.isInteger(height) || 
@@ -111,10 +119,11 @@ export class GraphExecution {
                 nodeIds.add(node.id);
             }
 
-            const execution = new GraphExecution(device, width, height, enablePreviews, initialTime);
+            const execution = new GraphExecution(
+                device, width, height, enablePreviews, initialTime, textureBudget);
 
             try {
-                await execution.run(graph);
+                await execution.run(graph, fuse, fusedCacheIds);
                 if (profileCache) await execution.profileCacheCosts();
                 return execution;
             } catch (e) {
@@ -128,8 +137,8 @@ export class GraphExecution {
     }
 
     destroy(): void {
-        for (const texture of this.allocatedTextures) {
-            texture.destroy();
+        for (const texture of [...this.allocatedTextures]) {
+            this.destroyTexture(texture);
         }
         for (const buf of this.buffers) {
             buf.destroy();
@@ -151,21 +160,42 @@ export class GraphExecution {
         this.simPipelines.clear();
         this.runtimeSteps.length = 0;
         this.lodPass = undefined;
+        this.fusedCache = undefined;
         this.default = undefined;
     }
 
     // Creates a new output texture on GPU
     private createTexture(width: number, height: number, 
         moreUsuage: GPUTextureUsageFlags = 0): GPUTexture {
-        const texture = this.device.createTexture({
-            size: [width, height],
-            format: "rgba16float",
-            usage: GPUTextureUsage.STORAGE_BINDING | 
-                GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | moreUsuage
-        });
+        
+        const bytes = width * height * 8; // rgba16float
+        this.textureBudget?.reserve(bytes);
+        
+        try {
+            const texture = this.device.createTexture({
+                size: [width, height],
+                format: "rgba16float",
+                usage: GPUTextureUsage.STORAGE_BINDING | 
+                    GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | moreUsuage
+            });
 
-        this.allocatedTextures.push(texture);
-        return texture;
+            this.allocatedTextures.push(texture);
+            return texture;
+        } catch (e) {
+            this.textureBudget?.release(bytes);
+            throw e;
+        }
+    }
+
+    private destroyTexture(texture: GPUTexture): void {
+        const i = this.allocatedTextures.indexOf(texture);
+        if (i == -1) {
+            return;
+        }
+
+        texture.destroy();
+        this.allocatedTextures.splice(i, 1);
+        this.textureBudget?.release(texture.width * texture.height * 8);
     }
 
     // Helper to return existing compute pipeline, or creates a new one for given node type
@@ -395,8 +425,7 @@ export class GraphExecution {
 
 
     // Split the graph nodes into stages we can run in the same shader
-    private getFusedStages() {
-        const ordered = this.plan.ordered;
+    private getFusedStages(ordered: GraphNode[] = this.plan.ordered) {
         const consumers = this.plan.consumers;
         const phaseById = new Map<number, number>();
 
@@ -408,7 +437,7 @@ export class GraphExecution {
             let phase = 0;
 
             for (const consumerId of consumers.get(node.id)!) {
-                phase = Math.max(phase, phaseById.get(consumerId)!);
+                phase = Math.max(phase, phaseById.get(consumerId) ?? 0);
             }
 
             const simulation = nodeDefinitions[node.typeId].simulation;
@@ -446,7 +475,7 @@ export class GraphExecution {
             // only need textures for nodes used outside this stage
             for (const node of nodes) {
                 for (const consumerId of consumers.get(node.id)!) {
-                    if (phaseById.get(consumerId) !== phase) {
+                    if (phaseById.has(consumerId) && phaseById.get(consumerId) !== phase) {
                         exports.push(node);
                         break;
                     }
@@ -658,6 +687,14 @@ export class GraphExecution {
 
     // Run an already compiled fused shader with the current params and textures
     private encodeFusedPass(encoder: GPUCommandEncoder, fused: FusedPass): void {
+        // we only store exported results in cache pass
+        const validNodes = fused === this.fusedCache?.pass
+            ? this.fusedCache.exports
+            : fused.nodes;
+
+        if (validNodes.every(node => this.validResults.has(node.id))) {
+            return;
+        }
         // if none of the nodes were invalidated we dont need to run the stage again
         if (fused.nodes.every(node => this.validResults.has(node.id))) {
             return;
@@ -716,8 +753,11 @@ export class GraphExecution {
         this.lastDispatchCount++;
 
         // all nodes in the stage were evaluated in the same dispatch
-        for (const node of fused.nodes) {
+        for (const node of validNodes) {
             this.validResults.add(node.id);
+        }
+
+        for (const node of fused.nodes) {
             this.lastScheduledNodes.push(node.id);
         }
         
@@ -801,6 +841,24 @@ export class GraphExecution {
         return true;
     }
 
+    // helper to replace cached textures when changing LOD
+    private bindCacheOutputs(outputs: GPUTexture[]): void {
+        if (!this.fusedCache) {
+            return;
+        }
+
+        this.fusedCache.pass.outputs = outputs;
+        this.fusedCache.pass.bindGroup = undefined;
+
+        for (let i = 0; i < this.fusedCache.exports.length; i++) {
+            const node = this.fusedCache.exports[i];
+            const count = nodeDefinitions[node.typeId].outputs.length;
+
+            this.textures.set(node.id, Array<GPUTexture>(count).fill(outputs[i]));
+            this.validResults.delete(node.id);
+        }
+    }
+
     // Change the resolution of a fused material for LOD without recompiling its shader
     tryResize(width: number, height: number): boolean {
         const fused = this.lodPass;
@@ -823,9 +881,16 @@ export class GraphExecution {
         }
 
         const oldOutputs = fused.outputs;
+        const oldCacheOutputs = this.fusedCache?.pass.outputs ?? [];
+        const previous = [...oldOutputs, ...oldCacheOutputs];
+
+        // make sure we have space for the new textures before freeing the old ones
+        this.textureBudget?.ensureAvailable(previous.length * width * height * 8);
         const allocationStart = this.allocatedTextures.length;
 
         try {
+            this.bindCacheOutputs(oldCacheOutputs.map(() => this.createTexture(width, height)));
+
             // reuse the pipeline and params, only replace the output textures
             fused.outputs = oldOutputs.map(() => this.createTexture(width, height));
             fused.bindGroup = undefined;
@@ -839,12 +904,13 @@ export class GraphExecution {
             this.device.queue.submit([encoder.finish()]);
         } catch (e) {
             // keep the old textures if resizing fails
-            for (const texture of this.allocatedTextures.splice(allocationStart)) {
-                texture.destroy();
+            for (const texture of this.allocatedTextures.slice(allocationStart)) {
+                this.destroyTexture(texture);
             }
 
             fused.outputs = oldOutputs;
             fused.bindGroup = undefined;
+            this.bindCacheOutputs(oldCacheOutputs);
             this.validResults.clear();
             throw e;
         }
@@ -856,12 +922,8 @@ export class GraphExecution {
         this.outputs.set("normal", fused.outputs[1]);
 
         // free the textures from the previous LOD
-        for (const texture of oldOutputs) {
-            const i = this.allocatedTextures.indexOf(texture);
-            if (i !== -1) {
-                this.allocatedTextures.splice(i, 1);
-            }
-            texture.destroy();
+        for (const texture of previous) {
+            this.destroyTexture(texture);
         }
 
         this.graphTimeMs = null;
@@ -870,7 +932,7 @@ export class GraphExecution {
     }
 
     // Execute the graph by fusing nodes between simulations into single shaders
-    private async runFused(): Promise<void> {
+    private async runFused(requestedIds: ReadonlySet<number>): Promise<void> {
         this.lastDispatchCount = 0;
 
         // first evaluate the nodes we can compute entirely on cpu
@@ -894,8 +956,45 @@ export class GraphExecution {
             }
         }
 
-        const stages = this.getFusedStages();
+        const { graph, ordered, timeDependentNodes } = this.plan;
+        const exports = ordered.filter(node =>
+            requestedIds.has(node.id) &&
+            timeDependentNodes.has(graph.outputNodeId) &&
+            !timeDependentNodes.has(node.id) &&
+            !this.uniformNodes.has(node.id) &&
+            !nodeDefinitions[node.typeId].simulation
+        );
+
+        const cacheIds = new Set(exports.map(node => node.id));
         const encoder = this.device.createCommandEncoder();
+
+        if (exports.length > 0) {
+            // get all the upstream nodes needed to compute the cached outputs
+            const branchIds = new Set<number>();
+
+            for (const node of exports) {
+                const branch = topoSort({ ...graph, outputNodeId: node.id });
+
+                for (const ancestor of branch) {
+                    branchIds.add(ancestor.id);
+                }
+            }
+
+            const cacheNodes = ordered.filter(node =>
+                branchIds.has(node.id) && !this.uniformNodes.has(node.id)
+            );
+
+            // fuse the static branches and only store the outputs we want to cache
+            const pass = await this.prepareFusedPass(cacheNodes, exports);
+            this.fusedCache = { pass, exports };
+
+            this.encodeFusedPass(encoder, pass);
+            this.runtimeSteps.push(encoder => this.encodeFusedPass(encoder, pass));
+        }
+
+        // dont recompute the branches whose results we already have cached
+        const updateOrder = topoSort(graph, cacheIds).filter(node => !cacheIds.has(node.id));
+        const stages = this.getFusedStages(updateOrder);
 
         for (const stage of stages) {
             if (!stage.simulation) {
@@ -940,12 +1039,14 @@ export class GraphExecution {
         this.device.queue.submit([encoder.finish()]);
         await this.device.queue.onSubmittedWorkDone();
 
-        this.cachedNodes = selectStaticNodes(this.plan);
+        this.cachedNodes = cacheIds;
     }
 
 
     // Execute each node in dependency order and collect the final output texture
-    private async run(graph: Graph): Promise<void> {
+    private async run(
+        graph: Graph, fuse: boolean, fusedCacheIds: ReadonlySet<number>
+    ): Promise<void> {
         this.plan = compileGraph(graph); // // topo-sorts
         graph = this.plan.graph; 
 
@@ -957,8 +1058,8 @@ export class GraphExecution {
 
         // in the api we dont need intermediate textures for previews
         // so we fuse shaders for performance where we can (not simulation nodes)
-        if (!this.enablePreviews) {
-            await this.runFused();
+        if (fuse && !this.enablePreviews) {
+            await this.runFused(fusedCacheIds);
             return;
         }
 
@@ -1084,18 +1185,9 @@ export class GraphExecution {
         // save memory on static materials by deleting of intermediate textures 
         if (!this.enablePreviews && !this.isAnimated) {
             const keepTextures = new Set(this.outputs.values());
-            const keptList: GPUTexture[] = [];
-
-            for (const tex of this.allocatedTextures) {
-                if (keepTextures.has(tex)) {
-                    keptList.push(tex);
-                } else {
-                    tex.destroy(); 
-                }
+            for (const texture of [...this.allocatedTextures]) {
+                if (!keepTextures.has(texture)) this.destroyTexture(texture);
             }
-
-            this.allocatedTextures.length = 0;
-            this.allocatedTextures.push(...keptList);
 
             // free uniform buffers and bindGroups holding references to destroyed textures
             for (const buf of this.buffers) {
@@ -1349,6 +1441,46 @@ export class GraphExecution {
     // helper for api
     getCachedNodeCosts() {
         return this.getNodeCosts().filter(node => this.cachedNodes.has(node.id));
+    }
+
+    // cache functions but for fused shader execution
+    getFusedCacheCandidates(): CacheCandidateNode[] {
+        const { graph, ordered, consumers, timeDependentNodes } = this.plan;
+        if (this.runtimeSteps.length === 0 || this.isSimulated ||
+            !timeDependentNodes.has(graph.outputNodeId)) {
+            return [];
+        }
+
+        const pixels = this.width * this.height;
+        const candidates: CacheCandidateNode[] = [];
+
+        for (const node of ordered) {
+            if (timeDependentNodes.has(node.id) || this.uniformNodes.has(node.id) ||
+                ![...(consumers.get(node.id) ?? [])].some(id => timeDependentNodes.has(id))) {
+                continue;
+            }
+
+            const kept = new Set(topoSort(graph, new Set([node.id])).map(item => item.id));
+            let work = 0;
+
+            for (const item of ordered) {
+                if (kept.has(item.id)) continue;
+
+                if (item.typeId === NodeType.FbmNoise) {
+                    work += Math.min(8, Math.max(1, asFloat(item.parameters[3] ?? 4)));
+                } else if (item.typeId === NodeType.WorleyNoise) {
+                    work += 9;
+                } else if (item.typeId === NodeType.PerlinNoise) {
+                    work += 4;
+                }
+            }
+
+            if (work > 0) {
+                candidates.push({ id: node.id, bytes: pixels * 8, estimatedWork: work * pixels });
+            }
+        }
+
+        return candidates;
     }
 
     // Applies parameter edits, or returns false when a rebuild is required
