@@ -51,6 +51,14 @@ export class ColorPickerControl extends ClassicPreset.Control {
         this.value = [...initial];
     }
 
+    setRGBA(value: number[]) {
+        this.value = [0, 1, 2, 3].map(i => {
+            const channel = value[i] ?? this.value[i] ?? (i === 3 ? 1 : 0);
+            return Math.min(1, Math.max(0, channel));
+        });
+        this.change(this.value);
+    }
+
     setColor(hex: string) {
         if (!/^#[\da-f]{6}$/i.test(hex)) {
             throw new Error(`Invalid color picker value: ${hex}`);
