@@ -230,7 +230,7 @@ function setRenderer(mode: string = renderMode.mode) {
     updatePreviewInfo();
     renderer = new TextureRenderer(
         stage,
-        mode === renderModes.normal || mode === renderModes.normalSphere ? normalTexture : texture,
+        mode === renderModes.normal ? normalTexture : texture,
         execution,
         normalTexture,
         spherePreview,

@@ -1,5 +1,7 @@
+import { TextureRenderer } from '../../node_editor/texture_render';
 import type { Graph } from '../graph_types';
 import { GraphExecution } from '../parser/graph_execution';
+import { TextureBudget } from '../parser/texture_budget';
 import { DEFAULT_LOD_LEVELS, GlyfLOD, GlyfOutput } from "./types";
 
 type PendingGeneration = {
@@ -7,6 +9,7 @@ type PendingGeneration = {
     height: number;
     level: number;
     promise: Promise<boolean>;
+    fusedCacheIds: ReadonlySet<number>;
 };
 
 // TODO: keep track of bytes for memory limit
@@ -21,6 +24,8 @@ export class GlyfMaterial {
 
     private currTime = 0;
     public readonly simulated: boolean = false;
+    
+    private fusedCacheIds: ReadonlySet<number> = new Set<number>();
 
     public readonly lodLevels: readonly GlyfLOD[];
     private currLod: number = -1;
@@ -33,12 +38,12 @@ export class GlyfMaterial {
 
     constructor(
         device: GPUDevice, graph: Graph,
-        lodLevels: readonly GlyfLOD[] = DEFAULT_LOD_LEVELS
+        lodLevels: readonly GlyfLOD[] = DEFAULT_LOD_LEVELS,
+        private readonly textureBudget?: TextureBudget
     ) {
         this.device = device;
         this.graph = graph;
         this.lodLevels = lodLevels;
-        this.simulated = this.isSimulated(graph);
     }
 
     isAnimated() {
@@ -52,6 +57,13 @@ export class GlyfMaterial {
     onChange(listener: () => void): () => void {
         this.listeners.add(listener);
         return () => this.listeners.delete(listener);
+    }
+
+    async setFusedCache(ids: ReadonlySet<number>): Promise<void> {
+        if (this.destroyed || !this.execution || this.isSimulated()) {
+            return;
+        }
+        await this.generate(this.pendingGeneration?.level ?? this.currLod, ids);
     }
 
     async setLod(level: number): Promise<void> {
@@ -69,17 +81,27 @@ export class GlyfMaterial {
         await this.generate(level);
     }
 
-    private async generate(level: number): Promise<boolean> {
+    private async generate(
+        level: number,
+        ids = this.pendingGeneration?.fusedCacheIds ?? this.fusedCacheIds
+    ): Promise<boolean> {
         const { width, height } = this.lodLevels[level];
 
         // pending generation is the same as curr
-        if (this.pendingGeneration?.width === width && this.pendingGeneration?.height === height) {
+        if (
+            this.pendingGeneration?.width === width && 
+            this.pendingGeneration?.height === height &&
+            sameCacheIds(this.pendingGeneration?.fusedCacheIds, ids)
+        ) {
             return this.pendingGeneration.promise;
         }
 
         // execution is already at the desired dimensions
-        if (this.execution && this.execution.width === width &&
-                    this.execution.height === height) {
+        if (
+            this.execution && this.execution.width === width &&
+            this.execution.height === height && 
+            sameCacheIds(this.fusedCacheIds, ids)
+        ) {
             this.requestId++;
             this.pendingGeneration = null;
             this.currLod = level;
@@ -92,6 +114,7 @@ export class GlyfMaterial {
             width,
             height,
             level,
+            fusedCacheIds: new Set(ids),
             promise: Promise.resolve(false)
         };
         this.pendingGeneration = pending;
@@ -104,17 +127,28 @@ export class GlyfMaterial {
     }
 
     async buildGeneration(pending: PendingGeneration, reqId: number): Promise<boolean> {
+        if (reqId !== this.requestId || this.destroyed) {
+            return false;
+        }
+        const old = this.execution;
         let candidate: GraphExecution;
 
         try {
-            candidate = await GraphExecution.create(
-                this.device,
-                this.graph,
-                pending.width,
-                pending.height,
-                false,
-                this.currTime
-            );
+            // to avoid making a new graph execution each time
+            candidate = old && sameCacheIds(this.fusedCacheIds, pending.fusedCacheIds) &&
+                old.tryResize(pending.width, pending.height)
+                ? old
+                : await GraphExecution.create(
+                    this.device,
+                    this.graph,
+                    pending.width,
+                    pending.height,
+                    false,
+                    this.currTime,
+                    { textureBudget: this.textureBudget,
+                        fusedCacheIds: pending.fusedCacheIds
+                    }
+                );
         } catch (error) {
             if (reqId !== this.requestId || this.destroyed) {
                 return false;
@@ -126,19 +160,23 @@ export class GlyfMaterial {
 
         // new request was made after this one
         if (reqId !== this.requestId || this.destroyed) {
-            candidate.destroy();
+            if (candidate !== old) {
+                candidate.destroy();
+            }
             return false;
         }
 
         // swap
-        const old = this.execution;
         this.execution = candidate;
+        this.fusedCacheIds = pending.fusedCacheIds;
         this.currLod = pending.level;
         this.pendingGeneration = null;
         this.views.clear();
 
         // destroy old
-        old?.destroy();
+        if (old !== candidate) {
+            old?.destroy();
+        }
 
         for (const listener of this.listeners) {
             try {
@@ -153,7 +191,7 @@ export class GlyfMaterial {
 
     updateTime(encoder: GPUCommandEncoder, time: number): void {
         this.currTime = time;
-        if (!this.destroyed && this.isAnimated() && this.execution) {
+        if (!this.destroyed && (this.isAnimated() || this.isSimulated()) && this.execution) {
             this.execution.updateTime(encoder, time);
         }
     }
@@ -207,4 +245,8 @@ export class GlyfMaterial {
         this.views.clear();
         this.listeners.clear();
     }
+}
+
+function sameCacheIds(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean {
+    return a.size === b.size && [...a].every(id => b.has(id));
 }

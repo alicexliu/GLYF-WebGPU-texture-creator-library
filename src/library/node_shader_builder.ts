@@ -7,7 +7,7 @@ const wgslType: Record<string, string> = {
     vec2: "vec2f", vec3: "vec3f", vec4: "vec4f",
 };
 
-const fromVec4: Record<string, (v: string) => string> = {
+export const fromVec4: Record<string, (v: string) => string> = {
     float32: v => `${v}.x`, // todo: maybe use luminance ???
     uint16:  v => `u32(${v}.x)`,
     uint32:  v => `u32(${v}.x)`,
@@ -16,7 +16,7 @@ const fromVec4: Record<string, (v: string) => string> = {
     vec4:    v => v,
 };
 
-const toVec4: Record<string, (v: string) => string> = {
+export const toVec4: Record<string, (v: string) => string> = {
     float32: v => `vec4f(vec3f(${v}), 1.0)`,
     uint16:  v => `vec4f(vec3f(f32(${v})), 1.0)`,
     uint32:  v => `vec4f(vec3f(f32(${v})), 1.0)`,

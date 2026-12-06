@@ -1,5 +1,3 @@
-import type { GraphExecution } from "./graph_execution";
-
 export interface CostEstimate {
     space: number; // bytes per texture out
     warmTime: number | null; // ms per warm eval of node
@@ -8,7 +6,8 @@ export interface CostEstimate {
 export interface CacheCandidateNode {
     id: number;
     bytes: number;
-    warmTime: number;
+    warmTime?: number;
+    estimatedWork?: number;
 }
 
 interface NodeDispatch {
@@ -130,12 +129,13 @@ export async function measureNodeDispatches(
 }
 
 function scoreWork(node: CacheCandidateNode, rate = 1): number {
-    return node.warmTime * rate / node.bytes;
+     return (node.warmTime ?? node.estimatedWork ?? 0) * rate / node.bytes;
 }
 
 export function selectCacheNodes<T>(
     materials: ReadonlyMap<T, readonly CacheCandidateNode[]>,
-    cacheMaxBytes: number, updateRates?: ReadonlyMap<T, number>
+    cacheMaxBytes: number, updateRates?: ReadonlyMap<T, number>,
+    maxNodesPerMaterial:number = Infinity
 ): Map<T, Set<number>> {
     const selected = new Map<T, Set<number>>();
     const ranked: { material: T; node: CacheCandidateNode }[] = [];
@@ -155,7 +155,8 @@ export function selectCacheNodes<T>(
 
     let remaining = cacheMaxBytes;
     for (const { material, node } of ranked) {
-        if (node.bytes > remaining) {
+        const ids = selected.get(material)!;
+        if (node.bytes > remaining || ids.size >= maxNodesPerMaterial) {
             continue;
         }
 

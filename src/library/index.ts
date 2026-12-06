@@ -6,3 +6,5 @@ export {
     type GlyfLOD,
     type GlyfLoadOptions,
 } from "./api/types";
+
+export { parseGlyf } from "./parser/glyf_parser";

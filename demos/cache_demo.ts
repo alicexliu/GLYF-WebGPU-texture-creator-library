@@ -90,6 +90,7 @@ async function loadPlanets(): Promise<void> {
                     { binding: 0, resource: material.getView(GlyfOutput.Albedo)! },
                     { binding: 1, resource: sampler },
                     { binding: 2, resource: { buffer: sphereParams } },
+                    { binding: 3, resource: material.getView(GlyfOutput.Normal)! }
                 ],
             });
 

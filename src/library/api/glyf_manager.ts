@@ -1,7 +1,8 @@
 import type { Graph } from '../graph_types';
 import { loadGlyf } from '../parser/glyf_parser';
 import { GraphExecution } from '../parser/graph_execution';
-import { applyMaxCacheSize } from '../parser/node_cost';
+import { selectCacheNodes, type CacheCandidateNode } from '../parser/node_cost';
+import { TextureBudget, TextureBudgetExceededError } from '../parser/texture_budget';
 import { GlyfMaterial } from './glyf_material';
 import { DEFAULT_LOD_LEVELS, GlyfLOD, GlyfLoadOptions } from "./types";
 
@@ -15,15 +16,16 @@ export class GlyfManager {
     private consumers: Map<GlyfMaterial, Set<[number, number, number]>> = new Map<GlyfMaterial, Set<[number, number, number]>>();
 
     readonly lodLevels: readonly GlyfLOD[];
-    private memoryLimit: number;
+    private textureBudget: TextureBudget;
     private cacheMaxSize?: number;
+    private cacheWork: Promise<void> = Promise.resolve();
     private timeSeconds: number = 0;
     private readonly updateRates = new Map<GlyfMaterial, number>(); // frequency in Hz for the update of each texture
 
     constructor(device: GPUDevice, lodLevels?: readonly GlyfLOD[], memoryLimit?: number, cacheMaxSize?: number) {
         this.device = device;
         this.lodLevels = lodLevels ?? DEFAULT_LOD_LEVELS;
-        this.memoryLimit = memoryLimit ?? Infinity;
+        this.textureBudget = new TextureBudget(memoryLimit);
         this.cacheMaxSize = cacheMaxSize ?? memoryLimit ?? undefined;
     }
 
@@ -33,7 +35,7 @@ export class GlyfManager {
         
         const graph = await loadGlyf(input);
 
-        const material = new GlyfMaterial(this.device, graph, lodLevels);
+        const material = new GlyfMaterial(this.device, graph, lodLevels, this.textureBudget);
         await material.setLod(initialLod);
         this.materials.add(material);
 
@@ -105,7 +107,13 @@ export class GlyfManager {
                 }
             }
 
-            tasks.push(material.setLod(level));
+            try {
+                await material.setLod(level);
+            } catch (e) {
+                if (!(e instanceof TextureBudgetExceededError)) {
+                    throw e;
+                }
+            }
         }
 
         // update all LODs
@@ -126,8 +134,8 @@ export class GlyfManager {
             );
         }
 
-        const hasAnimated = Array.from(this.materials).some((m) => m.isAnimated() && !m.destroyed);
-        if (!hasAnimated) {
+        const hasAnimatedOrSimulated = Array.from(this.materials).some((m) => (m.isAnimated() || m.isSimulated()) && !m.destroyed);
+        if (!hasAnimatedOrSimulated) {
             return;
         }
 
@@ -148,34 +156,52 @@ export class GlyfManager {
     // returns memory limit allowed for textures and number of materials (for now)
     getStats() {
         return {
-            materialSize: this.materials.size,
-            memoryLimit: this.memoryLimit
+            allocatedImageBytes: this.textureBudget.used,
+            memoryLimit: this.textureBudget.limit
         };
     }
 
     // allows updates to max memory allocated
     setMemoryLimit(memoryLimit: number) {
-        this.memoryLimit = memoryLimit;
+        this.textureBudget.setLimit(memoryLimit);
     }
 
     // allows updates to the maximum size allowed for the cache
-    private applyCacheSize() {
+    private applyCacheSize(): Promise<void> {
+        const task = this.cacheWork.then(() => this.updateCache());
+        this.cacheWork = task.catch(error => console.error("GLYF cache rebalance failed", error));
+        return task;
+    }
+
+    // select which fused outputs to cache across all materials
+    private async updateCache(): Promise<void> {
         if (this.cacheMaxSize === undefined) return;
 
-        const executions: GraphExecution[] = [];
-        const updateRates = new Map<GraphExecution, number>();
+        const candidates = new Map<GlyfMaterial, CacheCandidateNode[]>();
+
         for (const material of this.materials) {
             const execution = material.getExecution();
-            if (execution) {
-                executions.push(execution);
-                const currUpdateRate = this.updateRates.get(material);
-                if (currUpdateRate !== undefined) {
-                    updateRates.set(execution, currUpdateRate);
-                }
+            if (!execution || material.destroyed || material.isSimulated()) {
+                continue;
             }
+
+            candidates.set(material, execution.getFusedCacheCandidates());
         }
 
-        applyMaxCacheSize(executions, this.cacheMaxSize, updateRates);
+        // limit the number of cached textures we can bind to a shader
+        // account for the params buffer and the two output textures
+        const limits = this.device.limits;
+        const maxCuts = Math.min(
+            limits.maxStorageTexturesPerShaderStage,
+            limits.maxSampledTexturesPerShaderStage,
+            limits.maxBindingsPerBindGroup - 3
+        );
+
+        const selected = selectCacheNodes(candidates, this.cacheMaxSize, this.updateRates, maxCuts);
+
+        for (const [material, ids] of selected) {
+            await material.setFusedCache(ids);
+        }
     }
 
     setMaxCacheSize(sizeInBytes: number) {

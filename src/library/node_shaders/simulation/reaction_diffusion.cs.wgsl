@@ -7,7 +7,7 @@ fn hash(p: vec2f) -> f32 {
 // state.x -> rabbit 
 // state.y -> carrots 
 fn init(uv: vec2f, seed: f32, feed: f32, kill: f32, speed: f32) -> vec4f {
-    var b = select(0.0, 1.0, hash(vec2f(currentPixel / 8)) > 0.97);//unwired 
+    var b = select(0.0, 1.0, distance(uv, vec2f(0.5)) < 0.125);//unwired 
     if (isConnected(0u)) {
         b = select(0.0, 1.0, seed > 0.5);//wired
     }

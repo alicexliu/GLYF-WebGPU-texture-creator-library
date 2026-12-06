@@ -47,8 +47,27 @@ fn main(in: FragmentInput) -> @location(0) vec4f {
         asin(clamp(objectNormal.y, -1.0, 1.0)) / 3.14159265359 + 0.5
     );
     let color = textureSample(tex, samp, texUV);
-    if (sphere.normalParams.x > 0.5) {
-        return color;
+    let mappedNormal = textureSample(normalTex, samp, texUV).rgb * 2.0 - 1.0;
+    if (sphere.normalParams.x > 0.5 && dot(mappedNormal, mappedNormal) > 0) {
+        // do normal mapping
+        let tangent = normalize(vec3f(-objectNormal.z, 0.0, objectNormal.x));
+        let bitangent = cross(tangent, objectNormal);
+        let mappedObjectNormal = 
+            tangent * mappedNormal.x + bitangent * mappedNormal.y + objectNormal * mappedNormal.z;
+        let undoYaw = vec3f(
+            yawCos * mappedObjectNormal.x + yawSin * mappedObjectNormal.z,
+            mappedObjectNormal.y,
+            -yawSin * mappedObjectNormal.x + yawCos * mappedObjectNormal.z
+        );
+        let shadingNormal = normalize(vec3f(
+            undoYaw.x,
+            pitchCos * undoYaw.y - pitchSin * undoYaw.z,
+            pitchSin * undoYaw.y + pitchCos * undoYaw.z
+        ));
+        
+        let lightDirection = normalize(vec3f(-0.4, 0.6, 0.7));
+        let lighting = 0.25 + 0.75 * max(dot(shadingNormal, lightDirection), 0.0);
+        return vec4f(color.rgb * lighting, color.a);
     }
 
     let lightDirection = normalize(vec3f(-0.4, 0.6, 0.7));
