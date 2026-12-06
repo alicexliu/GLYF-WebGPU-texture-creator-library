@@ -12,6 +12,7 @@ import { parseGlyf } from "../library/parser/glyf_parser";
 import { Rete2Graph } from "./import_export";
 import { NodePreview } from "./node_preview";
 import { attachCanvasGrid } from "./canvas_grid";
+import { ColorPickerView } from "./color_picker";
 
 // custom nodes 
 import { ColorPickerControl, getControlLabel, graphEditNode, SliderControl, ToggleControl, SimControl } from "./graph_edit_node";
@@ -294,54 +295,6 @@ function SearchableContextMenu(props: {
     );
 }
 
-function colorToHex(value: number[]) {
-    return "#" + value.slice(0, 3)
-        .map(channel => Math.round(Math.min(1, Math.max(0, channel)) * 255)
-            .toString(16).padStart(2, "0"))
-        .join("");
-}
-
-function ColorPickerView({ control, label }: { control: ColorPickerControl; label: string | undefined }) {
-    const [pickerValue, setPickerValue] = useState(colorToHex(control.value));
-    const [textValue, setTextValue] = useState(pickerValue);
-
-    const updateColor = (hex: string) => {
-        control.setColor(hex);
-        setPickerValue(hex);
-        setTextValue(hex);
-    };
-
-    return createElement(
-        "div",
-        { className: "rete-color-inputs" },
-        createElement("input", {
-            type: "color",
-            className: "rete-color-picker",
-            value: pickerValue,
-            "aria-label": label ?? "Color",
-            onPointerDown: (event: ReactPointerEvent<HTMLInputElement>) => event.stopPropagation(),
-            onChange: (event: React.ChangeEvent<HTMLInputElement>) => updateColor(event.currentTarget.value),
-        }),
-        createElement("input", {
-            type: "text",
-            className: "rete-color-hex",
-            value: textValue,
-            placeholder: "#RRGGBB",
-            maxLength: 7,
-            spellCheck: false,
-            "aria-label": `${label ?? "Color"} hex value`,
-            onPointerDown: (event: ReactPointerEvent<HTMLInputElement>) => event.stopPropagation(),
-            onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
-                const value = event.currentTarget.value;
-                setTextValue(value);
-                if (/^#?[0-9a-f]{6}$/i.test(value)) {
-                    updateColor(value.startsWith("#") ? value : `#${value}`);
-                }
-            },
-            onBlur: () => setTextValue(pickerValue),
-        })
-    );
-}
 
 function SliderControlView({ control, label }: { control: SliderControl; label: string | undefined }) {
     const [rangeValue, setRangeValue] = useState(control.value);
