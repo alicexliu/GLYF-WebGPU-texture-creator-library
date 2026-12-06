@@ -73,6 +73,7 @@ export enum NodeType {
     Stripes = 32,
     Bricks = 33,
     Remap = 34,
+    Abs = 35,
 }
 
 export interface NodeDefinition {
@@ -558,5 +559,16 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
             if (asFloat(clampOut) > 0.5) t = Math.min(Math.max(t, 0), 1);
             return asFloat(outMin) + t * (asFloat(outMax) - asFloat(outMin));
         },
+    },
+    [NodeType.Abs]: {
+        typeId: NodeType.Abs,
+        name: "Abs",
+        parameters: [
+            { name: "x", type: dataTypes.FLOAT32, socket: true, default: 0.0 }
+        ],
+        outputs: [
+            { name: "out", type: dataTypes.FLOAT32 }
+        ],
+        evaluateUniform: ([x]) => Math.abs(asFloat(x)),
     }
 };
