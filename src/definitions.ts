@@ -61,7 +61,7 @@ export enum NodeType {
     SinCos = 21,
     DotProduct = 22,
     Multiply3 = 23,
-    GradientMap = 24,
+    Smoothstep = 24,
     OneMinus = 26,
     Gradient = 27,
     Clamp = 25,
@@ -315,18 +315,16 @@ export const nodeDefinitions: Record<NodeType, NodeDefinition> = {
             ];
         },
     },
-    [NodeType.GradientMap]: {
-        typeId: NodeType.GradientMap,
-        name: "Gradient Map",
+    [NodeType.Smoothstep]: {
+        typeId: NodeType.Smoothstep,
+        name: "Smoothstep",
         parameters: [
-            { name: "value", type: dataTypes.FLOAT32, socket: true, default: 0.0 },
-            { name: "low", type: dataTypes.VEC4, socket: true, default: [0.0, 0.0, 0.0, 1.0] },
-            { name: "mid", type: dataTypes.VEC4, socket: true, default: [0.5, 0.5, 0.5, 1.0] },
-            { name: "high", type: dataTypes.VEC4, socket: true, default: [1.0, 1.0, 1.0, 1.0] },
-            { name: "midPosition", type: dataTypes.FLOAT32, default: 0.5 }
+            { name: "edge0", type: dataTypes.FLOAT32, socket: true, default: 0.0 },
+            { name: "edge1", type: dataTypes.FLOAT32, socket: true, default: 1.0 },
+            { name: "x", type: dataTypes.FLOAT32, socket: true, default: 0.5 }
         ],
         outputs: [
-            { name: "out", type: dataTypes.VEC4 }
+            { name: "out", type: dataTypes.FLOAT32 }
         ],
     },
     [NodeType.DotProduct]: {

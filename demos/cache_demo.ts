@@ -73,11 +73,11 @@ async function loadPlanets(): Promise<void> {
 
         for (const preset of presets) {
             const graph = structuredClone(source);
-            const palette = graph.nodes.find(node => node.typeId == NodeType.GradientMap);
+            // const palette = graph.nodes.find(node => node.typeId == NodeType.GradientMap);
             // keep the noise branches and change the palette
-            if (palette) {
-                palette.parameters.splice(1, 3, ...preset.colors);
-            }
+            // if (palette) {
+            //     palette.parameters.splice(1, 3, ...preset.colors);
+            // }
 
             const material = await nextManager.load(
                 graph, 
