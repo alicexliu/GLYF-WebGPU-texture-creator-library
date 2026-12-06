@@ -169,6 +169,7 @@ class DeterministicTimeline {
             profileCache: false,
             simulationSize: tracks.length ? simulationSize : undefined,
             simulationClock: "manual",
+            fuse: true
         });
         return new DeterministicTimeline(device, execution, tracks);
     }

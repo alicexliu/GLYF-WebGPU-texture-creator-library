@@ -857,10 +857,11 @@ export class GraphExecution {
             sim.current = 0;
             sim.needsInit = false;
             sim.bank = 0;
+            sim.steps = 0;
 
-            pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+            pass.dispatchWorkgroups(Math.ceil(sim.simWidth / 8), Math.ceil(sim.simHeight / 8));
             this.lastDispatchCount++;
-        } else {
+        } else if (this.simulationClock === "realtime") {
             // accumulate steps based on simulation speed and elapsed time
             const speed = Number(values[def.parameters.findIndex(p => p.name === "speed")] ?? 0);
             sim.bank = Math.min(sim.bank + frameDelta * speed, 8);
@@ -872,7 +873,7 @@ export class GraphExecution {
 
             for (let i = 0; i < steps; ++i) {
                 pass.setBindGroup(0, sim.stepBindGroups[sim.current]);
-                pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+                 pass.dispatchWorkgroups(Math.ceil(sim.simWidth / 8), Math.ceil(sim.simHeight / 8));
 
                 // ping pong
                 sim.current = sim.current === 0 ? 1 : 0;
@@ -882,14 +883,7 @@ export class GraphExecution {
 
         pass.end();
 
-        // copy current state to the output tex so the following stages
-        // can always read from the same texture
-        encoder.copyTextureToTexture(
-            { texture: sim.statesTex[sim.current] },
-            { texture: sim.outputTex },
-            [this.width, this.height]
-        );
-
+        this.encodeSimulationOutput(encoder, sim);
         this.validResults.add(node.id);
         this.lastScheduledNodes.push(node.id);
 
