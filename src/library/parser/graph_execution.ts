@@ -1,6 +1,6 @@
 import { nodeDefinitions, NodeType } from "../../definitions";
-import { Graph, GraphValue, GraphNode, ExecutionPlan } from "../graph_types";
-import { asFloat, buildNodeShader, packParams, toVec4CPU } from "../node_shader_builder";
+import { Graph, GraphValue, GraphNode, ExecutionPlan, FusedShader, FusedPass } from "../graph_types";
+import { asFloat, buildNodeShader, fromVec4, packParams, toVec4, toVec4CPU } from "../node_shader_builder";
 import { compileGraph, evaluateUniformNode, getAffectedNodes, getInputChannels, getInputs, getValues, nodeWGSL, selectStaticNodes, topoSort } from "./graph_parser";
 import { inputBinding, PARAMS_BINDING, OUTPUT_BINDING, timeBinding, stateBinding } from "../bindings";
 import { CacheCandidateNode, estimateNodeCost, measureGraphCost, measureNodeDispatches } from "./node_cost";
@@ -60,6 +60,9 @@ export class GraphExecution {
     readonly lastScheduledNodes: number[] = [];
 
     private readonly warmCosts = new Map<number, number>();
+
+    // ordered stages to execute on subsequent updates
+    private runtimeSteps: ((encoder: GPUCommandEncoder, frameDelta: number) => void)[] = [];
 
     isProfiling = false;
     profileMs = 0;
@@ -146,6 +149,7 @@ export class GraphExecution {
         this.warmCosts.clear();
         this.simNodesRecords.clear();
         this.simPipelines.clear();
+        this.runtimeSteps.length = 0;
     }
 
     // Creates a new output texture on GPU
@@ -387,6 +391,482 @@ export class GraphExecution {
         return outputTex;
     }
 
+
+    // Split the graph nodes into stages we can run in the same shader
+    private getFusedStages() {
+        const ordered = this.plan.ordered;
+        const consumers = this.plan.consumers;
+        const phaseById = new Map<number, number>();
+
+        // iterating back from output node
+        // normal nodes: even phase#
+        // simulations: odd phase#
+        for (let i = ordered.length - 1; i >= 0; i--) {
+            const node = ordered[i];
+            let phase = 0;
+
+            for (const consumerId of consumers.get(node.id)!) {
+                phase = Math.max(phase, phaseById.get(consumerId)!);
+            }
+
+            const simulation = nodeDefinitions[node.typeId].simulation;
+
+            if (simulation) {
+                phase += phase % 2 === 0 ? 1 : 2;
+            } else if (phase % 2 === 1) {
+                phase++;
+            }
+
+            phaseById.set(node.id, phase);
+        }
+
+        const groups = new Map<number, GraphNode[]>();
+
+        for (const node of ordered) {
+            if (this.uniformNodes.has(node.id)) continue;
+
+            const phase = phaseById.get(node.id)!;
+
+            if (!groups.has(phase)) {
+                groups.set(phase, []);
+            }
+
+            groups.get(phase)!.push(node);
+        }
+
+        const stages = [];
+        const phases = [...groups.keys()].sort((a, b) => b - a);
+
+        for (const phase of phases) {
+            const nodes = groups.get(phase)!;
+            const exports: GraphNode[] = [];
+
+            // only need textures for nodes used outside this stage
+            for (const node of nodes) {
+                for (const consumerId of consumers.get(node.id)!) {
+                    if (phaseById.get(consumerId) !== phase) {
+                        exports.push(node);
+                        break;
+                    }
+                }
+            }
+
+            stages.push({
+                nodes,
+                simulation: phase % 2 === 1,
+                exports
+            });
+        }
+
+        return stages;
+    }
+
+
+    // Get shader corresponding to a node's input
+    private getFusedInput(node: GraphNode, i: number, shader: FusedShader): string {
+        const param = nodeDefinitions[node.typeId].parameters[i];
+        const conn = node.connections.find(c => c.inputSocket === i);
+
+        if (conn) {
+            const source = shader.nodesById.get(conn.upstreamNodeId)!;
+            const def = nodeDefinitions[source.typeId];
+
+            // if upstream node in same stage, use local result
+            let result = shader.results.get(source.id);
+
+            // otherwise and not uniform we need to read from a texture generated in a previous stage
+            if (result === undefined && !this.uniformNodes.has(source.id)) {
+                // packed outputs all share the same texture so only need to bind it once
+                const socket = def.packedOutputType ? 0 : conn.upstreamSocket;
+
+                let index = shader.inputs.findIndex(
+                    input => input.nodeId === source.id && input.socket === socket
+                );
+
+                if (index === -1) {
+                    index = shader.inputs.length;
+                    shader.inputs.push({ nodeId: source.id, socket });
+                }
+
+                result = `textureLoad(inputTex_${index}, pixel, 0)`;
+            }
+
+            // extract the corresponding channel if the outputs are packed
+            if (result !== undefined) {
+                if (def.packedOutputType && node.typeId !== NodeType.Output) {
+                    return `vec4f(${result}[${conn.upstreamSocket}], 0.0, 0.0, 1.0)`;
+                }
+                return result;
+            }
+        }
+
+        // default to the pixel uv if there is no uv input
+        if (!conn && param.socket && param.name === "uv" && param.type.type === "vec2") {
+            return "vec4f(uv, 0.0, 1.0)";
+        }
+
+        // store how to get the cpu value rather than the value itself
+        // so we can change params/uniform nodes without recompiling the shader
+        const index = shader.readValues.length;
+
+        if (conn) {
+            shader.readValues.push(() => this.uniformNodes.get(conn.upstreamNodeId)?.[conn.upstreamSocket]);
+        } else {
+            shader.readValues.push(() => node.parameters[i] ?? param.default);
+        }
+
+        return `values[${index}]`;
+    }
+
+
+    // Generate and compile a single compute shader for a group of non simulation nodes
+    private async prepareFusedPass(nodes: GraphNode[], exports: GraphNode[]): Promise<FusedPass> {
+        const shader: FusedShader = {
+            nodesById: new Map(this.plan.ordered.map(node => [node.id, node])),
+            results: new Map(),
+            inputs: [],
+            readValues: []
+        };
+
+        const functions = new Map<NodeType, string>();
+        const statements: string[] = [];
+        const stores: string[] = [];
+        const outputs: GPUTexture[] = [];
+
+        // generate the calls to the node fns in topo order
+        for (const node of nodes) {
+            const type = node.typeId;
+            if (type === NodeType.Output) continue;
+
+            const def = nodeDefinitions[type];
+            const fn = `eval_node_${type}`;
+
+            // rename the node functions to avoid conflicts
+            // only need one copy of the function per node type
+            if (!functions.has(type)) {
+                functions.set(type, nodeWGSL[type].source.replace(/\bfn\s+node\s*\(/, `fn ${fn}(`));
+            }
+
+            // get the inputs and convert them from vec4 to the types expected by the node fn
+            const args = ["uv"];
+
+            for (let i = 0; i < def.parameters.length; i++) {
+                args.push(fromVec4[def.parameters[i].type.type](this.getFusedInput(node, i, shader)));
+            }
+
+            const result = `result_${node.id}`;
+            const resultType = def.packedOutputType ?? def.outputs[0].type.type;
+            const call = `${fn}(${args.join(", ")})`;
+
+            // keep the intermediate results as local variables instead of writing to textures
+            statements.push(`let ${result} = ${toVec4[resultType](call)};`);
+            shader.results.set(node.id, result);
+        }
+
+        // only allocate textures for nodes whose results are needed outside this stage
+        // eg the input to a simulation or to a shader after a simulation
+        for (const node of exports) {
+            const def = nodeDefinitions[node.typeId];
+            const texture = this.createTexture(this.width, this.height);
+
+            stores.push(`textureStore(outputTex_${outputs.length}, pixel, ${shader.results.get(node.id)});`);
+            outputs.push(texture);
+
+            // same texture for all sockets in the case of packed outputs
+            this.textures.set(node.id, Array(def.outputs.length).fill(texture));
+        }
+
+        // if the stage contains the output node we also need final material textures
+        const output = nodes.find(node => node.typeId === NodeType.Output);
+
+        if (output) {
+            const names = ["albedo", "normal"] as const;
+
+            for (let i = 0; i < names.length; i++) {
+                const texture = this.createTexture(this.width, this.height);
+                const value = this.getFusedInput(output, i, shader);
+
+                stores.push(`textureStore(outputTex_${outputs.length}, pixel, ${value});`);
+                outputs.push(texture);
+                this.outputs.set(names[i], texture);
+            }
+        }
+
+        // bind cpu vals, and textures to erite and read to
+        const bindings = [
+            "@group(0) @binding(0) var<storage, read> values: array<vec4f>;"
+        ];
+
+        for (let i = 0; i < shader.inputs.length; i++) {
+            bindings.push(`@group(0) @binding(${bindings.length}) var inputTex_${i}: texture_2d<f32>;`);
+        }
+
+        for (let i = 0; i < outputs.length; i++) {
+            bindings.push(`@group(0) @binding(${bindings.length}) var outputTex_${i}: texture_storage_2d<rgba16float, write>;`);
+        }
+
+        // each invocation evaluates the entire stage for one pixel
+        const code = `
+            ${bindings.join("\n")}
+            ${[...functions.values()].join("\n")}
+
+            @compute @workgroup_size(8, 8)
+            fn main(@builtin(global_invocation_id) id: vec3u) {
+                let size = textureDimensions(outputTex_0);
+                if (id.x >= size.x || id.y >= size.y) { return; }
+
+                let pixel = vec2i(id.xy);
+                let uv = vec2f(id.xy) / vec2f(size);
+
+                // keep the binding even if there are no cpu inputs
+                _ = values[0];
+
+                ${statements.join("\n")}
+                ${stores.join("\n")}
+            }
+        `;
+
+        const module = this.device.createShaderModule({ code });
+        const pipeline = await this.device.createComputePipelineAsync({
+            layout: "auto",
+            compute: { module, entryPoint: "main" }
+        });
+
+        // keep a buffer for the cpu values that we can reuse between frames
+        // allocate at least one vec4 even if there are no values
+        const data = new Float32Array(Math.max(1, shader.readValues.length) * 4);
+        const params = this.device.createBuffer({
+            size: data.byteLength,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
+        });
+
+        this.buffers.push(params);
+
+        return {
+            nodes,
+            pipeline,
+            params,
+            data,
+            inputs: shader.inputs,
+            outputs,
+            readValues: shader.readValues,
+            boundTextures: []
+        };
+    }
+
+    // Run an already compiled fused shader with the current params and textures
+    private encodeFusedPass(encoder: GPUCommandEncoder, fused: FusedPass): void {
+        // if none of the nodes were invalidated we dont need to run the stage again
+        if (fused.nodes.every(node => this.validResults.has(node.id))) {
+            return;
+        }
+
+        // get the current cpu vals and upload them as vec4s
+        for (let i = 0; i < fused.readValues.length; i++) {
+            const value = fused.readValues[i]();
+            if (value === undefined) {
+                throw new Error("Missing fused input");
+            }
+            fused.data.set(toVec4CPU(value), i * 4);
+        }
+
+        this.device.queue.writeBuffer(fused.params, 0, fused.data);
+
+        // get the current textures rather than the ones we had when compiling the shader
+        // since simulations swap between their two textures
+        const textures: GPUTexture[] = [];
+        for (const input of fused.inputs) {
+            const texture = this.textures.get(input.nodeId)?.[input.socket];
+            if (!texture) throw new Error(`Missing texture for node ${input.nodeId}`);
+            textures.push(texture);
+        }
+
+        // only recreate the bind group if any of the actual textures changed
+        // changing contents doesnt require a new bind group
+        if (!fused.bindGroup || textures.some((t, i) => t !== fused.boundTextures[i])) {
+            const entries: GPUBindGroupEntry[] = [
+                { binding: 0, resource: { buffer: fused.params } }
+            ];
+
+            for (const texture of [...textures, ...fused.outputs]) {
+                entries.push({
+                    binding: entries.length,
+                    resource: texture.createView()
+                });
+            }
+
+            fused.bindGroup = this.device.createBindGroup({
+                layout: fused.pipeline.getBindGroupLayout(0),
+                entries
+            });
+
+            fused.boundTextures = textures;
+        }
+
+        const pass = encoder.beginComputePass();
+        pass.setPipeline(fused.pipeline);
+        pass.setBindGroup(0, fused.bindGroup);
+        pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+        pass.end();
+
+        this.lastDispatchCount++;
+
+        // all nodes in the stage were evaluated in the same dispatch
+        for (const node of fused.nodes) {
+            this.validResults.add(node.id);
+            this.lastScheduledNodes.push(node.id);
+        }
+        
+    }
+    
+    // Update the simulation params and advance its state using the existing ping pong textures
+    // kinda taken from updateTime, don't want to mess with the original and break it for sequential parsing
+    private encodePreparedSimulation(
+        encoder: GPUCommandEncoder,
+        node: GraphNode,
+        frameDelta: number
+    ): boolean {
+        const sim = this.simNodesRecords.get(node.id)!;
+
+        if (sim.paused && !sim.needsInit) {
+            return false;
+        }
+
+        const inputs = getInputs(node, this.textures, this.uniformNodes);
+        const values = getValues(node, inputs, this.uniformNodes);
+        const def = nodeDefinitions[node.typeId];
+
+        // update params in case any of the inputs changed
+        const connected: boolean[] = [];
+
+        for (let i = 0; i < def.parameters.length; ++i) {
+            connected.push(inputs.has(i));
+        }
+
+        this.device.queue.writeBuffer(
+            sim.paramBuffer, 0,
+            packParams(def, values, connected, getInputChannels(node, this.plan.graph.nodes))
+        );
+
+        const pass = encoder.beginComputePass();
+
+        if (sim.needsInit) {
+            // reset to initial state
+            pass.setPipeline(sim.initPipeline);
+            pass.setBindGroup(0, sim.initBindGroup);
+
+            sim.current = 0;
+            sim.needsInit = false;
+            sim.bank = 0;
+
+            pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+            this.lastDispatchCount++;
+        } else {
+            // accumulate steps based on simulation speed and elapsed time
+            const speed = Number(values[def.parameters.findIndex(p => p.name === "speed")] ?? 0);
+            sim.bank = Math.min(sim.bank + frameDelta * speed, 8);
+
+            const steps = Math.min(Math.floor(sim.bank), 8);
+            sim.bank -= steps;
+
+            pass.setPipeline(sim.stepPipeline);
+
+            for (let i = 0; i < steps; ++i) {
+                pass.setBindGroup(0, sim.stepBindGroups[sim.current]);
+                pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+
+                // ping pong
+                sim.current = sim.current === 0 ? 1 : 0;
+                this.lastDispatchCount++;
+            }
+        }
+
+        pass.end();
+
+        // copy current state to the output tex so the following stages
+        // can always read from the same texture
+        encoder.copyTextureToTexture(
+            { texture: sim.statesTex[sim.current] },
+            { texture: sim.outputTex },
+            [this.width, this.height]
+        );
+
+        this.validResults.add(node.id);
+        this.lastScheduledNodes.push(node.id);
+
+        return true;
+    }
+
+    // Execute the graph by fusing nodes between simulations into single shaders
+    private async runFused(): Promise<void> {
+        this.lastDispatchCount = 0;
+
+        // first evaluate the nodes we can compute entirely on cpu
+        // need this before splitting the graph into stages
+        for (const node of this.plan.ordered) {
+            if (node.typeId === NodeType.Output) {
+                continue;
+            }
+
+            const def = nodeDefinitions[node.typeId];
+
+            const isUniform = !def.simulation &&
+                Boolean(def.evaluateUniform || def.evaluateUniformOutputs) &&
+                node.connections.every(c => this.uniformNodes.has(c.upstreamNodeId));
+
+            if (isUniform) {
+                const val = evaluateUniformNode(node, this.uniformNodes, this.currentTime);
+                this.uniformNodes.set(node.id, val);
+                this.validResults.add(node.id);
+                this.lastScheduledNodes.push(node.id);
+            }
+        }
+
+        const stages = this.getFusedStages();
+        const encoder = this.device.createCommandEncoder();
+
+        for (const stage of stages) {
+            if (!stage.simulation) {
+                // compile a single shader for all the nodes in this stage
+                const fused = await this.prepareFusedPass(stage.nodes, stage.exports);
+
+                this.encodeFusedPass(encoder, fused);
+                this.runtimeSteps.push(encoder => this.encodeFusedPass(encoder, fused));
+            } else {
+                // simulations still need their own init and step shaders
+                for (const node of stage.nodes) {
+                    const inputs = getInputs(node, this.textures, this.uniformNodes);
+                    const values = getValues(node, inputs, this.uniformNodes);
+
+                    const texture = await this.encodeSimNode(
+                        node.typeId,
+                        values,
+                        inputs,
+                        encoder,
+                        node.id,
+                        getInputChannels(node, this.plan.graph.nodes)
+                    );
+
+                    // make the result available to the following stages
+                    this.textures.set(node.id, [texture]);
+
+                    this.lastDispatchCount++;
+                    this.validResults.add(node.id);
+                    this.lastScheduledNodes.push(node.id);
+
+                    this.runtimeSteps.push((encoder, frameDelta) =>
+                        this.encodePreparedSimulation(encoder, node, frameDelta));
+                }
+            }
+        }
+
+        this.device.queue.submit([encoder.finish()]);
+        await this.device.queue.onSubmittedWorkDone();
+
+        this.cachedNodes = selectStaticNodes(this.plan);
+    }
+
+
     // Execute each node in dependency order and collect the final output texture
     private async run(graph: Graph): Promise<void> {
         this.plan = compileGraph(graph); // // topo-sorts
@@ -396,6 +876,13 @@ export class GraphExecution {
         const outputNode = ordered[ordered.length - 1];
         if (!outputNode || outputNode.typeId !== NodeType.Output) {
             throw new Error("Output node invalid");
+        }
+
+        // in the api we dont need intermediate textures for previews
+        // so we fuse shaders for performance where we can (not simulation nodes)
+        if (!this.enablePreviews) {
+            await this.runFused();
+            return;
         }
 
         const encoder = this.device.createCommandEncoder();
@@ -575,6 +1062,34 @@ export class GraphExecution {
 
         if (this.validResults.has(this.plan.graph.outputNodeId)) return updatedPreviewIds;
 
+        // if using fused shaders just rerun stages that were invalidated
+        if (this.runtimeSteps.length > 0) {
+            // updating the cpu nodes first
+            for (const node of this.plan.ordered) {
+                if (!this.uniformNodes.has(node.id)) {
+                    continue;
+                }
+                if (this.validResults.has(node.id)) {
+                    continue;
+                }
+
+                this.uniformNodes.set(
+                    node.id,
+                    evaluateUniformNode(node, this.uniformNodes, time)
+                );
+
+                this.validResults.add(node.id);
+                this.lastScheduledNodes.push(node.id);
+            }
+
+            // run fused shaders and simulations in dependency order
+            for (const step of this.runtimeSteps) {
+                step(encoder, frameDelta);
+            }
+
+            return updatedPreviewIds;
+        }
+
         const validCachedNodes = new Set<number>();
          for (const id of this.validResults) {
             // Want to add the final output node
@@ -612,47 +1127,12 @@ export class GraphExecution {
             const values = getValues(node, inputs, this.uniformNodes);
             const sim = this.simNodesRecords.get(node.id);
             // SIM
-            
-            if (sim) {
-                if (sim.paused && !sim.needsInit) { 
-                    continue; // no update needed 
-                }
-                // params 
-                const def = nodeDefinitions[node.typeId];
-                const connected: boolean[] = [];
-                for (let i = 0; i < def.parameters.length; ++i) {
-                    connected.push(inputs.has(i));
-                }
-                this.device.queue.writeBuffer(
-                    sim.paramBuffer, 0,
-                    packParams(def, values, connected, getInputChannels(node, this.plan.graph.nodes))
-                );
-                // dispatch, ping pong 
-                const pass = encoder.beginComputePass();
-                if (sim.needsInit) {
-                    pass.setPipeline(sim.initPipeline);
-                    pass.setBindGroup(0, sim.initBindGroup);
-                    sim.current = 0;
-                    sim.needsInit = false;
-                    sim.bank = 0;
-                    pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
-                } else {
-                    const speed = Number(values[def.parameters.findIndex(p => p.name === "speed")] ?? 0);
-                    sim.bank = Math.min(sim.bank + frameDelta * speed, 8);
-                    const steps = Math.min(Math.floor(sim.bank), 8);
-                    sim.bank -= steps;
 
-                    pass.setPipeline(sim.stepPipeline);
-                    for (let i = 0; i < steps; ++i) {
-                        pass.setBindGroup(0, sim.stepBindGroups[sim.current]);
-                        pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
-                        // ping pong 
-                        sim.current = sim.current === 0 ? 1 : 0;
-                    }
+            if (sim) {
+                if (this.encodePreparedSimulation(encoder, node, frameDelta)) {
+                    updatedPreviewIds.add(node.id);
                 }
-                pass.end();
-                // copy from current == output tex
-                encoder.copyTextureToTexture({ texture: sim.statesTex[sim.current] }, { texture: sim.outputTex }, [this.width, this.height]);
+                continue;
             }
             // GPU 
             else {
@@ -896,12 +1376,23 @@ export class GraphExecution {
                 }
             }
 
+            // simulations have two additional textures for ping pong
+            if (this.simNodesRecords.has(node.id)) {
+                imageCount += 2;
+            }
+
+            // in the fused case the output node owns the final material textures
+            if (this.runtimeSteps.length > 0 && node.typeId === NodeType.Output) {
+                imageCount += this.outputs.size;
+            }
+
             const uniform = this.uniformNodes.has(node.id);
             let state = "Skipped";
 
             if (scheduled.has(node.id)) {
-                state = uniform ? "CPU evaluated" : imageCount > 0 ? 
-                    "GPU executed" : "Output bound";
+                state = uniform ? "CPU evaluated" :
+                    (imageCount > 0 || this.runtimeSteps.length > 0) ?
+                        "GPU executed" : "Output bound";
             } else if (
                 this.validResults.has(node.id) &&
                 (this.cachedNodes.has(node.id) || node.typeId === NodeType.Output)

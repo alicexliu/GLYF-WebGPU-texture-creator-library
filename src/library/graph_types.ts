@@ -32,3 +32,28 @@ export interface ExecutionPlan {
     consumers: Map<number, Set<number>>;
     timeDependentNodes: Set<number>;
 }
+
+// For fused compute shaders in api
+export type FusedInput = {
+    nodeId: number;
+    socket: number;
+};
+
+export type FusedShader = {
+    nodesById: Map<number, GraphNode>;
+    results: Map<number, string>;
+    inputs: FusedInput[];
+    readValues: (() => GraphValue | undefined)[];
+};
+
+export type FusedPass = {
+    nodes: GraphNode[];
+    pipeline: GPUComputePipeline;
+    params: GPUBuffer;
+    data: Float32Array<ArrayBuffer>;
+    inputs: FusedInput[];
+    outputs: GPUTexture[];
+    readValues: FusedShader["readValues"];
+    boundTextures: GPUTexture[];
+    bindGroup?: GPUBindGroup;
+};
