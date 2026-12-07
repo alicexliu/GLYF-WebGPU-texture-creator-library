@@ -136,7 +136,7 @@ Since we determine which nodes depend on time during graph analysis, we can inva
 
 ### Simulation nodes
 <p align="center">
-    <img src="image/README/sand.gif" width="30%" />
+    <img width="30%" alt="Recording2026-12-06233714-ezgif com-speed" src="https://github.com/user-attachments/assets/a9e31e27-8fe9-4c1f-b3ce-715ce6781a96" />
     <img src="image2.png" width="30%" />
     <img src="image2.png" width="30%" />
 </p>
