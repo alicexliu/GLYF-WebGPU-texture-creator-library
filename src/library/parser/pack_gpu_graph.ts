@@ -14,7 +14,6 @@ import { nodeDefinitions, NodeType } from "../../definitions";
 import { Graph } from "../graph_types";
 import { toVec4CPU } from "../node_shader_builder";
 
-// TODO: keep this updated and matching gpu.insn.cs.wgsl as we add new nodes
 const supportedNodes = new Set([
     NodeType.Output, NodeType.Color, NodeType.Constant, NodeType.Add,
     NodeType.Invert, NodeType.Subtract, NodeType.Multiply,

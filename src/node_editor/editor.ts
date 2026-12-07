@@ -648,7 +648,7 @@ export async function createEditor(container: HTMLElement, onGraphChange: (g: Gr
     let importingGraph = false;
     editor.addPipe(ctx => {
         if (!importingGraph && ["nodecreated", "noderemoved", "connectioncreated", "connectionremoved"].includes(ctx.type)) {
-            console.log(ctx.type); // todo
+            console.log(ctx.type);
             onGraphChange(Rete2Graph(editor));
             
         }

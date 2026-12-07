@@ -11,7 +11,7 @@ export function Rete2Graph(editor: NodeEditor<Schemes>): Graph {
         // for each node 
         const id = n.graphId;
         const typeId = n.typeId;    
-        const parameters = n.params; // todo: undefined?    
+        const parameters = n.params;
         const def = nodeDefinitions[n.typeId];
 
         // for each connecction

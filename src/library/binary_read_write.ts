@@ -32,7 +32,7 @@ export class BinaryReader {
     }
 
     getString(val: number) {
-        // TODO
+        return;
     }
 
     getVec2(): [number, number] {

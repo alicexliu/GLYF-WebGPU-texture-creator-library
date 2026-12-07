@@ -3,7 +3,6 @@ import { dataTypes, nodeDefinitions, NodeType } from '../../definitions';
 import { GLYF_MAGIC_NUMBER, glyfHeader } from '../glyf_types';
 import type { GraphNode, GraphConnection, Graph, GraphValue, GraphEditorInfo } from '../graph_types';
 
-// TODO: ADD MORE VALIDATION; probably use fileSize for some of it
 function parseHeader(reader: BinaryReader) : glyfHeader {
     const header: glyfHeader = {
         magic: reader.getUint32(),
@@ -90,7 +89,6 @@ function parseParameters(reader: BinaryReader, nodeType: NodeType) : (GraphValue
 }
 
 function parseEditorData(reader: BinaryReader, header: glyfHeader) : GraphEditorInfo {
-    // TODO: add any additional fields needed by the editor
     let nodePositions = new Map<number, [number, number]>();
     for (let i = 0; i < header.nodeCount; ++i) {
         const id = reader.getUint32();

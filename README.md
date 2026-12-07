@@ -21,8 +21,6 @@ To demonstrate how GLYF can be used within an external graphics application, we 
 
 The full demo can be accessed on [github.com/alicexliu/GLYF-demo](https://github.com/alicexliu/GLYF-demo).
 
-// TODO:link video
-
 ## System architecture
 
 ![1796582241934](image/README/1796582241934.png)
@@ -38,7 +36,6 @@ We use the same graph execution engine in all components, albeit with with diffe
 ## Node editor
 
 <img width="1942" height="1198" alt="image" src="https://github.com/user-attachments/assets/ab857a41-0e42-44f1-8b2f-0a78beceb442" />
-
 
 We implemented a node-based texture editor inspired by Adobe Substance 3D Designer, using Rete.js for the node editor interface and WebGPU for texture generation and previews.
 
@@ -124,6 +121,7 @@ We also allocate space for the intermediate results of every node in a single st
 Given that the graphs we work with are relatively small, traversing them on the CPU is inexpensive compared to evaluating their nodes for every pixel of a texture. We therefore decided to continue developing our CPU-based graph execution and focus on reducing the computational and memory requirements of the actual texture generation through shader fusion and the optimizations described below.
 
 ## Animation and simulation textures
+
 <p align="center">
     <img src="image/README/sand.gif" width="30%" />
     <img src="image2.png" width="30%" />
@@ -135,6 +133,7 @@ One of the advantages of storing textures procedurally is that we can generate d
 Since we determine which nodes depend on time during graph analysis, we can invalidate their results when updating time. In fused execution, static operations that have not been cached may also be recomputed as part of an invalidated stage. Completely static materials do not need to be updated as time changes.
 
 ### Simulation nodes
+
 <p align="center">
     <img width="30%" alt="Recording2026-12-06233714-ezgif com-speed" src="https://github.com/user-attachments/assets/a9e31e27-8fe9-4c1f-b3ce-715ce6781a96" />
     <img src="image2.png" width="30%" />
@@ -147,8 +146,6 @@ Simulation nodes differ from previous procedural nodes because they each have tw
 2. Stepping shader which uses the previous state to determine the next state
 
 We maintain two textures for the simulation state and alternate between reading from one and writing to the other at each simulation step. This avoids having to read and write neighboring values within the same texture during a single dispatch.
-
-// TODO: maybe diagram of ping pong buffers
 
 We have implemented cellular automata, cyclic cellular automata and reaction-diffusion as simulation nodes.
 
@@ -193,8 +190,6 @@ One consideration when changing the configuration of a material is that we want 
 For static textures generated without previews, we can also free intermediate resources after generating the final output textures, since these will not need to be recomputed.
 
 ### Level of Detail (LOD)
-
-// TODO: image of LOD
 
 Since the GLYF file format is independent of texture resolution, we can dynamically generate textures at different resolutions depending on how close their corresponding objects are to the camera. This reduces both the amount of computation needed to generate and update textures and the amount of memory required to store them.
 

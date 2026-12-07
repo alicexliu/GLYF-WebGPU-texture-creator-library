@@ -8,7 +8,6 @@ import { measureGraphCost } from "./node_cost";
 
 // renaming the fbm shader node name to avoid having to reimplement it in the gpu 
 // interpreter like the other nodes
-// TODO: this is a quick fix for now, will change
 const interpreterSource = interpreterWGSL + "\n" + 
     nodeWGSL[NodeType.FbmNoise].source.replace("fn node(", "fn fbmNode(");
 

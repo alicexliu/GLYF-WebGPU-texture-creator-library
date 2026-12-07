@@ -279,7 +279,7 @@ export class GraphExecution {
         const source = nodeWGSL[type].source;
 
          // init
-        const initShaderCode = buildNodeShader(def, source, "init"); //todo
+        const initShaderCode = buildNodeShader(def, source, "init");
         const initShaderModule = this.device.createShaderModule({
             code: initShaderCode
         });
@@ -291,7 +291,7 @@ export class GraphExecution {
             }
         });
         // step
-        const stepShaderCode = buildNodeShader(def, source, "step"); //todo
+        const stepShaderCode = buildNodeShader(def, source, "step");
         const stepShaderModule = this.device.createShaderModule({
             code: stepShaderCode
         });
@@ -433,7 +433,7 @@ export class GraphExecution {
             }
             // prev state tex 
             if (previous) {
-                result.push({ binding: stateBinding(def), resource: previous.createView() }); // todo 
+                result.push({ binding: stateBinding(def), resource: previous.createView() });
             }
          return result;
         };

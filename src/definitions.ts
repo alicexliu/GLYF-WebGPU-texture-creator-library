@@ -3,7 +3,6 @@
 import { GraphValue } from "./library/graph_types";
 import { asFloat, toVec4CPU } from "./library/node_shader_builder"
 
-// TODO: add more as needed
 export const dataTypes = {
     FLOAT32: {
         size:  Float32Array.BYTES_PER_ELEMENT,
@@ -36,7 +35,6 @@ export const dataTypes = {
     }
 };
 
-// TODO: add more as needed
 export enum NodeType {
     Output = 0,
     Time = 1,

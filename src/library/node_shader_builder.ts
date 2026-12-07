@@ -8,7 +8,7 @@ const wgslType: Record<string, string> = {
 };
 
 export const fromVec4: Record<string, (v: string) => string> = {
-    float32: v => `${v}.x`, // todo: maybe use luminance ???
+    float32: v => `${v}.x`,
     uint16:  v => `u32(${v}.x)`,
     uint32:  v => `u32(${v}.x)`,
     vec2:    v => `${v}.xy`,
