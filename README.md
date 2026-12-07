@@ -37,7 +37,8 @@ We use the same graph execution engine in all components, albeit with with diffe
 
 ## Node editor
 
-![1796541170212](image/README/1796541170212.png)
+<img width="1942" height="1198" alt="image" src="https://github.com/user-attachments/assets/ab857a41-0e42-44f1-8b2f-0a78beceb442" />
+
 
 We implemented a node-based texture editor inspired by Adobe Substance 3D Designer, using Rete.js for the node editor interface and WebGPU for texture generation and previews.
 
