@@ -3,6 +3,7 @@
 Contributors: Andrea Gonzalez Varela ([github](https://github.com/andrgv)), Alice Liu ([github](https://github.com/alicexliu)), Christopher Yuen ([github](https://github.com/cj-yuen)), Rin Fukuoka ([github](https://github.com/rf1424)) (GLYF)
 
 // TODO cover image
+<img width="1952" height="1206" alt="node_editor-ezgif com-optimize" src="https://github.com/user-attachments/assets/22e664dd-3207-476c-8616-d57b4b1b5969" />
 
 ## Overview
 
@@ -214,17 +215,10 @@ Here we compare the export file size of 3 different textures we use in our demo.
 
 #### Textures
 
-##### Fish 1 body
+| Fish 1 body | Yellow starfish | Floor | 
+| --- | --- | --- |
+| ![img](image/README/fish1_body.png) | ![img](image/README/starfish_yellow.png) | ![img](image/README/floor.png) | 
 
-![img](image/README/fish1_body.png)
-
-##### Yellow starfish
-
-![img](image/README/starfish_yellow.png)
-
-##### Floor
-
-![img](image/README/floor.png)
 
 #### Results
 
