@@ -2,8 +2,6 @@
 
 Contributors: Andrea Gonzalez Varela ([github](https://github.com/andrgv)), Alice Liu ([github](https://github.com/alicexliu)), Christopher Yuen ([github](https://github.com/cj-yuen)), Rin Fukuoka ([github](https://github.com/rf1424)) (GLYF)
 
-// TODO cover image
-
 <img width="1948" height="1204" alt="node_editor_demo-ezgif com-optimize" src="https://github.com/user-attachments/assets/95ce52a7-48d4-476e-b61f-3870c2b7397c" />
 
 ## Overview
@@ -216,10 +214,9 @@ Here we compare the export file size of 3 different textures we use in our demo.
 
 #### Textures
 
-| Fish 1 body | Yellow starfish | Floor | 
-| --- | --- | --- |
-| ![img](image/README/fish1_body.png) | ![img](image/README/starfish_yellow.png) | ![img](image/README/floor.png) | 
-
+| Fish 1 body                         | Yellow starfish                          | Floor                          |
+| ----------------------------------- | ---------------------------------------- | ------------------------------ |
+| ![img](image/README/fish1_body.png) | ![img](image/README/starfish_yellow.png) | ![img](image/README/floor.png) |
 
 #### Results
 
@@ -227,9 +224,45 @@ Here we compare the export file size of 3 different textures we use in our demo.
 
 ![1796599193526](image/README/1796599193526.png)
 
-### GPU execution time vs graph size
+### Application level stress test
 
-## Library Integration
+To evaluate GLYF in a rendering application, we benchmarked our aquarium demo with 400 fish and an increasing number of unique textures (12, 24, 48, 96, and 128), each at a resolution of 1024x1024. We compared loading and generating GLYF textures at runtime against their PNG equivalents. You can try it out here: [aliceliu.xyz/GLYF-demo/stress.html](https://aliceliu.xyz/GLYF-demo/stress.html). These results will inevitably vary depending on the hardware used to run it. We ran it on a Windows 11, AMD Ryzen 5 7640HS @ 4.30GHz 16GB, RTX 4060 Laptop GPU 8GB (Personal Laptop), using the github pages deployed version.
+
+#### Asset size
+
+| Unique textures | GLYF      | PNG       | PNG / GLYF (times improvement) |
+| --------------- | --------- | --------- | ------------------------------ |
+| 12              | 4.51 KiB  | 4.02 MiB  | 911                            |
+| 24              | 9.10 KiB  | 8.30 MiB  | 934                            |
+| 48              | 18.52 KiB | 15.47 MiB | 855                            |
+| 96              | 36.89 KiB | 31.36 MiB | 870                            |
+| 128             | 52.02 KiB | 39.21 MiB | 772                            |
+
+GLYF reduces the size of the texture assets by approximately three orders of magnitude because it depends on the procedural graph rather than the final output resolution of the texture.
+
+#### Initialization time
+
+Initialization time includes downloading the assets, parsing or decoding them and generating or uploading the resulting textures to the GPU. We repeated the benchmark 5 times and report the median initialization time.
+
+![1796617787956](image/README/1796617787956.png)
+
+| Number of unique textures | GLYF (s) | PNG (s) | PNG / GLYF (times improvement) |
+| ------------------------- | -------- | ------- | ------------------------------- |
+| 12                        | 0.426    | 0.359   | 0.84                            |
+| 24                        | 0.491    | 0.695   | 1.41                            |
+| 48                        | 1.047    | 1.217   | 1.16                            |
+| 96                        | 1.553    | 3.448   | 2.22                            |
+| 128                       | 2.192    | 3.342   | 1.52                            |
+
+Although generating procedural textures is more expensive than uploading precomputed images, the reduction in download and decoding time can compensate for this additional computation. At 128 unique textures, GLYF reduced median initialization time by 34.4%.
+
+![1796617893312](image/README/1796617893312.png)
+
+Texture generation accounts for over 90% of GLYF's initialization time, while parsing takes a negligible amount of time. This suggests that further improvements to initialization time should focus on the graph execution engine rather than the file format itself. As expected, Download time is the most significant when initializing PNGs.
+
+#### GPU usage
+
+Our current implementation generates albedo textures in rgba16float, whereas PNG textures are uploaded as rgba8unorm. Consequently, GLYF uses twice as much resident texture memory at the same resolution. However, since the textures are stored at different precisions, their memory requirements are not directly comparable.
 
 ### Usage example
 
@@ -237,7 +270,7 @@ GLYF can be installed directly from our GitHub repository:
 
 `npm install github:alicexliu/GLYF-WebGPU-texture-creator-library`
 
-GLYF is distributed as TypeScript source and uses `<span>?raw</span>` imports for its WGSL shaders. When using Vite, we exclude GLYF from dependency pre-bundling.
+GLYF is distributed as TypeScript source and uses `?raw` imports for its WGSL shaders. When using Vite, we exclude GLYF from dependency pre-bundling.
 
 ```
 optimizeDeps: {
@@ -318,6 +351,10 @@ Some of our graph analysis and shader optimization could potentially be performe
 ### Cache selection
 
 Our current cache selection heuristic evaluates the benefit of each candidate independently. However, two candidates may share upstream computations, meaning that the benefit of caching both is not necessarily the sum of their individual benefits. We could further improve our cache allocation by accounting for these dependencies and incorporating more hardware-specific estimates of computational cost.
+
+### Texture initialization
+
+While GLYF reduces the amount of data that needs to be downloaded, generating textures at runtime introduces additional computational overhead. We identified several opportunities to improve initialization time, including batching GPU submissions across materials, reusing compute pipelines for graphs that generate identical shaders, and avoiding unnecessary texture allocations and copies.
 
 ## References
 
