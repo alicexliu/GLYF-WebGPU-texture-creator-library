@@ -126,8 +126,9 @@ Given that the graphs we work with are relatively small, traversing them on the 
 ## Animation and simulation textures
 
 <p align="center">
-    <img width="30%"alt="s a2" src="https://github.com/user-attachments/assets/de9de169-e53a-451f-9e0f-aa9d9c63ed0f" />
-    <img src="image2.png" width="30%" />
+    <img width="30%" alt="sa2" src="https://github.com/user-attachments/assets/de9de169-e53a-451f-9e0f-aa9d9c63ed0f" />
+    <img width="30%"  alt="sa3" src="https://github.com/user-attachments/assets/77092d6f-077b-4c44-9ed9-d0cf858e921d" />
+
     <img src="image2.png" width="30%" />
 </p>
 
