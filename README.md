@@ -19,7 +19,6 @@ We aim for this to be an easy tool for artists and developers to create and use 
 
 https://github.com/user-attachments/assets/759ba1f7-ef8f-46c7-abd5-d0db67d77181
 
-
 To demonstrate how GLYF can be used within an external graphics application, we created an aquarium scene with procedural materials for the fish, seaweed, starfish and aquarium floor. In our demo we exemplify how to use GLYF as an external library.
 
 The full demo can be accessed on [github.com/alicexliu/GLYF-demo](https://github.com/alicexliu/GLYF-demo).
@@ -129,7 +128,8 @@ Given that the graphs we work with are relatively small, traversing them on the 
     <img width="30%" alt="sa2" src="https://github.com/user-attachments/assets/de9de169-e53a-451f-9e0f-aa9d9c63ed0f" />
     <img width="30%"  alt="sa3" src="https://github.com/user-attachments/assets/77092d6f-077b-4c44-9ed9-d0cf858e921d" />
 
-    <img src="image2.png" width="30%" />
+    
+
 </p>
 
 One of the advantages of storing textures procedurally is that we can generate different versions of a texture over time without having to distribute a sequence of precomputed images like a PNG flipbook.
@@ -212,8 +212,6 @@ GlyfMaterial owns the graph and its corresponding execution instance, and expose
 When a material's output textures change, we notify the application through an onChange callback so it can update its rendering bind groups accordingly.
 
 ## Performance analysis
-
-All of our textures for benchmarking come this google drive [drive.google.com/drive/folders/14Vs2Tb6JreIdIww-JLjld5urA2v_RYTg](https://drive.google.com/drive/folders/14Vs2Tb6JreIdIww-JLjld5urA2v_RYTg).
 
 ### GLYF vs PNG file size comparison
 
