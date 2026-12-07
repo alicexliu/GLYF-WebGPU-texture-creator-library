@@ -125,11 +125,9 @@ Given that the graphs we work with are relatively small, traversing them on the 
 ## Animation and simulation textures
 
 <p align="center">
-    <img width="30%" alt="sa2" src="https://github.com/user-attachments/assets/de9de169-e53a-451f-9e0f-aa9d9c63ed0f" />
-    <img width="30%"  alt="sa3" src="https://github.com/user-attachments/assets/77092d6f-077b-4c44-9ed9-d0cf858e921d" />
-
-    
-
+    <img height="300" alt="sa2" src="https://github.com/user-attachments/assets/de9de169-e53a-451f-9e0f-aa9d9c63ed0f" />
+    <img height="300" alt="sa3" src="https://github.com/user-attachments/assets/77092d6f-077b-4c44-9ed9-d0cf858e921d" />
+    <img height="300" alt="s a1" src="https://github.com/user-attachments/assets/a29ca8ec-51a9-456a-a8d6-d64c3fbee79b" />
 </p>
 
 One of the advantages of storing textures procedurally is that we can generate different versions of a texture over time without having to distribute a sequence of precomputed images like a PNG flipbook.
@@ -139,7 +137,7 @@ Since we determine which nodes depend on time during graph analysis, we can inva
 ### Simulation nodes
 
 <p align="center">
-    <img width="30%" alt="Recording2026-12-06233714-ezgif com-speed" src="https://github.com/user-attachments/assets/a9e31e27-8fe9-4c1f-b3ce-715ce6781a96" />
+    <img height="796" alt="Recording2026-12-06233714-ezgif com-speed" src="https://github.com/user-attachments/assets/a9e31e27-8fe9-4c1f-b3ce-715ce6781a96" />
     <img src="image2.png" width="30%" />
     <img src="image2.png" width="30%" />
 </p>
