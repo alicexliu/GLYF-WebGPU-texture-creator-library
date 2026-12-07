@@ -374,4 +374,4 @@ While GLYF reduces the amount of data that needs to be downloaded, generating te
 
 [Milestone 3](https://docs.google.com/presentation/d/1xCTPTeCrNqcW2FZpqw30NetDifrBBs_SAQQb6q5HLwM/edit?usp=sharing)
 
-[Final presentation](https://docs.google.com/presentation/d/1UpMxQC-Co39WVcSPxEYeeS9PK_tued_v7OMuqgyiTf4/edit?usp=sharing)
+[Final presentation](https://docs.google.com/presentation/d/1iX7kDpS5gQ2_DEAy3Vom7JnG-7XoN-2qIhKe6e1lWMY/edit?usp=sharing)
