@@ -5,6 +5,9 @@ Contributors: Andrea Gonzalez Varela ([github](https://github.com/andrgv)), Alic
 <img width="1948" height="1204" alt="node_editor_demo-ezgif com-speed" src="https://github.com/user-attachments/assets/a3dc5cdd-3b1b-4a3f-b2cf-d494d5e69c39" />
 Try making a texture here! https://aliceliu.xyz/GLYF-WebGPU-texture-creator-library/
 
+View our [Presentation](https://docs.google.com/presentation/d/1iX7kDpS5gQ2_DEAy3Vom7JnG-7XoN-2qIhKe6e1lWMY/edit?usp=sharing)
+
+
 ## Overview
 
 GLYF is a WebGPU-based library for creating, distributing and generating procedural textures at runtime.
@@ -14,6 +17,7 @@ Web-based games and graphics applications can have long initial download times f
 This also gives us more flexibility in how we use textures. Since we are storing the operations that generate a texture rather than its individual pixel values, we can generate the same texture at different resolutions, animate it, and decide at runtime which intermediate results are worth storing in memory.
 
 We aim for this to be an easy tool for artists and developers to create and use GLYF files in their own web-based projects.
+
 
 ## Aquarium demo showcase
 
