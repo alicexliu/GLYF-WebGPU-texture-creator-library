@@ -173,7 +173,7 @@ We already generate intermediate textures for each non-uniform node, we selectiv
 
 When using the library in an external application, we want to distribute the cache memory where it is most beneficial rather than independently allocating a fixed amount to each material. We rank the cache candidates across all materials using the following heuristic:
 
-$score = \frac{(estimated\_computation\_saved \times update\_frequency)}{memory\_required}$
+$`\mathtt{score} = \frac{\mathtt{estimated\_computation\_saved} \times \mathtt{update\_frequency}}{\mathtt{memory\_required}}`$
 
 This allows us to account for the relative benefit of caching nodes in materials with different resolutions, computational complexities and expected update frequencies.We greedily select candidates to fill the cache, subject to its total size and the texture binding limits of the device.
 
