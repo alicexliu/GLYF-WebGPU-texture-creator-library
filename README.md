@@ -126,7 +126,7 @@ Given that the graphs we work with are relatively small, traversing them on the 
 ## Animation and simulation textures
 
 <p align="center">
-    <img src="image/README/sand.gif" width="30%" />
+    <img width="30%"alt="s a2" src="https://github.com/user-attachments/assets/de9de169-e53a-451f-9e0f-aa9d9c63ed0f" />
     <img src="image2.png" width="30%" />
     <img src="image2.png" width="30%" />
 </p>
