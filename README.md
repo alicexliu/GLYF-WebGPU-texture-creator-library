@@ -137,9 +137,9 @@ Since we determine which nodes depend on time during graph analysis, we can inva
 ### Simulation nodes
 
 <p align="center">
-    <img height="796" alt="Recording2026-12-06233714-ezgif com-speed" src="https://github.com/user-attachments/assets/a9e31e27-8fe9-4c1f-b3ce-715ce6781a96" />
-    <img src="image2.png" width="30%" />
-    <img src="image2.png" width="30%" />
+    <img height="400" alt="cyclic_automata" src="https://github.com/user-attachments/assets/cc16a69b-979c-47cc-bfa4-a1158c5480f8" />
+    <img height="400" alt="cellular_automata" src="https://github.com/user-attachments/assets/dc284f7e-e174-4b07-8335-12f6d41b4c67" />
+    <img height="400" alt="image" src="https://github.com/user-attachments/assets/3cd16f00-eec0-41e6-8ee7-9be0df468b96" />
 </p>
 
 Simulation nodes differ from previous procedural nodes because they each have two compute shaders:
