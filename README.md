@@ -2,9 +2,8 @@
 
 Contributors: Andrea Gonzalez Varela ([github](https://github.com/andrgv)), Alice Liu ([github](https://github.com/alicexliu)), Christopher Yuen ([github](https://github.com/cj-yuen)), Rin Fukuoka ([github](https://github.com/rf1424)) (GLYF)
 
-// TODO cover image
+<img width="1948" height="1204" alt="node_editor_demo-ezgif com-speed" src="https://github.com/user-attachments/assets/a3dc5cdd-3b1b-4a3f-b2cf-d494d5e69c39" />
 
-<img width="1948" height="1204" alt="node_editor_demo-ezgif com-optimize" src="https://github.com/user-attachments/assets/95ce52a7-48d4-476e-b61f-3870c2b7397c" />
 
 ## Overview
 
