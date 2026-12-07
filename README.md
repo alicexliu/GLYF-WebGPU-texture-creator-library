@@ -3,13 +3,13 @@
 Contributors: Andrea Gonzalez Varela ([github](https://github.com/andrgv)), Alice Liu ([github](https://github.com/alicexliu)), Christopher Yuen ([github](https://github.com/cj-yuen)), Rin Fukuoka ([github](https://github.com/rf1424)) (GLYF)
 
 <img width="1948" height="1204" alt="node_editor_demo-ezgif com-speed" src="https://github.com/user-attachments/assets/a3dc5cdd-3b1b-4a3f-b2cf-d494d5e69c39" />
-
+Try making a texture here! https://aliceliu.xyz/GLYF-WebGPU-texture-creator-library/
 
 ## Overview
 
 GLYF is a WebGPU-based library for creating, distributing and generating procedural textures at runtime.
 
-Web-based games and graphics applications can have long initial download times for large textures and image assets. Instead of distributing precomputed images, we store the procedural texture data as a compact binary file (.GLYF), which evaluated on the GPU at runtime.
+Web-based games and graphics applications can have long initial download times for large textures and image assets. Instead of distributing precomputed images, we store the procedural texture data as a compact binary file (.GLYF), which is evaluated on the GPU at runtime.
 
 This also gives us more flexibility in how we use textures. Since we are storing the operations that generate a texture rather than its individual pixel values, we can generate the same texture at different resolutions, animate it, and decide at runtime which intermediate results are worth storing in memory.
 
@@ -124,16 +124,22 @@ We also allocate space for the intermediate results of every node in a single st
 Given that the graphs we work with are relatively small, traversing them on the CPU is inexpensive compared to evaluating their nodes for every pixel of a texture. We therefore decided to continue developing our CPU-based graph execution and focus on reducing the computational and memory requirements of the actual texture generation through shader fusion and the optimizations described below.
 
 ## Animation and simulation textures
-
-// TODO: pretty animation node
+<p align="center">
+    <img src="image/README/sand.gif" width="30%" />
+    <img src="image2.png" width="30%" />
+    <img src="image2.png" width="30%" />
+</p>
 
 One of the advantages of storing textures procedurally is that we can generate different versions of a texture over time without having to distribute a sequence of precomputed images like a PNG flipbook.
 
 Since we determine which nodes depend on time during graph analysis, we can invalidate their results when updating time. In fused execution, static operations that have not been cached may also be recomputed as part of an invalidated stage. Completely static materials do not need to be updated as time changes.
 
 ### Simulation nodes
-
-![img](image/README/sand.gif)
+<p align="center">
+    <img src="image/README/sand.gif" width="30%" />
+    <img src="image2.png" width="30%" />
+    <img src="image2.png" width="30%" />
+</p>
 
 Simulation nodes differ from previous procedural nodes because they each have two compute shaders:
 
