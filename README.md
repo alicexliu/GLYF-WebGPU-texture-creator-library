@@ -17,6 +17,9 @@ We aim for this to be an easy tool for artists and developers to create and use 
 
 ## Aquarium demo showcase
 
+https://github.com/user-attachments/assets/759ba1f7-ef8f-46c7-abd5-d0db67d77181
+
+
 To demonstrate how GLYF can be used within an external graphics application, we created an aquarium scene with procedural materials for the fish, seaweed, starfish and aquarium floor. In our demo we exemplify how to use GLYF as an external library.
 
 The full demo can be accessed on [github.com/alicexliu/GLYF-demo](https://github.com/alicexliu/GLYF-demo).
