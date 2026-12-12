@@ -5,8 +5,6 @@ Contributors: Andrea Gonzalez Varela ([github](https://github.com/andrgv)), Alic
 <img width="1948" height="1204" alt="node_editor_demo-ezgif com-speed" src="https://github.com/user-attachments/assets/a3dc5cdd-3b1b-4a3f-b2cf-d494d5e69c39" />
 Try making a texture here! https://aliceliu.xyz/GLYF-WebGPU-texture-creator-library/
 
-View our [Presentation](https://docs.google.com/presentation/d/1iX7kDpS5gQ2_DEAy3Vom7JnG-7XoN-2qIhKe6e1lWMY/edit?usp=sharing)
-
 
 ## Overview
 
